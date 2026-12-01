@@ -108,13 +108,23 @@ const MediaHub = {
     this.soon();
   },
 
-  // The next source after the shown one (a wheel with Shift, a key).
-  cycle() {
+  // The next source after the shown one, or the one before (the wheel over
+  // the bar's media module or its popup).
+  cycle(by = 1) {
     const all = this.list(), i = all.findIndex(s => s.tab === this.current?.tab);
     if (all.length < 2) return;
-    const tab = all[(i + 1) % all.length].tab;
+    const tab = all[(i + by + all.length) % all.length].tab;
     this.chosen = { tab, at: Date.now() };
     this.touch(tab);
+  },
+
+  // A wheel's turn over the media module or its popup: down the next source,
+  // up the one before; once per notch (a trackpad's flick is one step).
+  wheel(e) {
+    const now = performance.now(), d = e.deltaY || e.deltaX;
+    if (Math.abs(d) < 1 || now - (this.wheeled ?? 0) < 220) return;
+    this.wheeled = now;
+    this.cycle(d > 0 ? 1 : -1);
   },
 
   soon(ms = 0) {

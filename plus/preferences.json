@@ -3813,6 +3813,10 @@
         "value": "tile"
       },
       {
+        "label": "Little Zen (a small window of its own)",
+        "value": "little"
+      },
+      {
         "label": "Nothing (the page's and Firefox's own)",
         "value": "nothing"
       }
@@ -3836,6 +3840,10 @@
       {
         "label": "A tile beside this one",
         "value": "tile"
+      },
+      {
+        "label": "Little Zen (a small window of its own)",
+        "value": "little"
       },
       {
         "label": "Nothing (the page's and Firefox's own)",
@@ -3863,6 +3871,10 @@
         "value": "tile"
       },
       {
+        "label": "Little Zen (a small window of its own)",
+        "value": "little"
+      },
+      {
         "label": "Nothing (the page's and Firefox's own)",
         "value": "nothing"
       }
@@ -3886,6 +3898,10 @@
       {
         "label": "A tile beside this one",
         "value": "tile"
+      },
+      {
+        "label": "Little Zen (a small window of its own)",
+        "value": "little"
       },
       {
         "label": "Nothing (the page's and Firefox's own)",
@@ -3917,10 +3933,14 @@
   },
   {
     "property": "zenith.shell.layout",
-    "label": "Each space's layout, unless you choose another there (Alt+Y)",
+    "label": "A space you haven't set (Alt+Y sets the one you're in)",
     "type": "dropdown",
-    "placeholder": "Default (Dwindle (Hyprland's))",
+    "placeholder": "Default (The layout you chose last)",
     "options": [
+      {
+        "label": "The layout you chose last",
+        "value": "last"
+      },
       {
         "label": "Dwindle (Hyprland's)",
         "value": "dwindle"
@@ -4012,38 +4032,28 @@
     "usedBy": "zenith-plus"
   },
   {
-    "property": "zenith.shell.scroller-tabs",
-    "label": "The scroller's strip holds",
-    "type": "dropdown",
-    "placeholder": "Default (Every tab of the space (niri))",
-    "options": [
-      {
-        "label": "Every tab of the space (niri)",
-        "value": "all"
-      },
-      {
-        "label": "Only a split's tabs",
-        "value": "split"
-      }
-    ],
+    "property": "zenith.shell.scroller-fill",
+    "label": "Columns too few to fill the view widen to fill it",
+    "type": "checkbox",
+    "defaultValue": true,
     "usedBy": "zenith-plus"
   },
   {
     "property": "zenith.shell.scroller-focus",
-    "label": "Going to a column, the scroller's view moves",
+    "label": "Going to another column, the strip slides",
     "type": "dropdown",
-    "placeholder": "Default (Only as far as it must)",
+    "placeholder": "Default (Just enough to show it)",
     "options": [
       {
-        "label": "Only as far as it must",
+        "label": "Just enough to show it",
         "value": "view"
       },
       {
-        "label": "To put it in the middle",
+        "label": "Always to the middle",
         "value": "centre"
       },
       {
-        "label": "To the middle, if the column you left won't fit beside it",
+        "label": "To the middle only when needed",
         "value": "overflow"
       }
     ],

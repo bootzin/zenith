@@ -2115,10 +2115,14 @@ export const SCHEMA = {
   "desc": "On these sites the page keeps its Alt keys (Google Docs, an online editor or terminal). Alt+P does the same anywhere, until you press it again."
  },
  "zenith.shell.layout": {
-  "label": "Layout",
+  "label": "A space you haven't set",
   "type": "dropdown",
-  "desc": "How a space lays out its tiles, unless you've picked another one there with Alt+Y (or the bar's layout module). Dwindle: a new tile splits the one you're on along its longer side, as Hyprland's. Master and stack: one big tile (the master) and the rest stacked beside it, as dwm's; Alt+Shift+Y makes the tile you're on the master. Scroller: tiles are columns on a strip, as niri's: those that fit show, the others wait to the side until Alt+H or Alt+L brings them in; Alt+Shift+Y gives a column its next width. Monocle: the tile you're on fills the view, Alt+H and Alt+L go to the others.",
+  "desc": "The layout of a space you haven't set one in (Alt+Y the next, Alt+Shift+Y the one before, or the bar's layout module, sets it there). The layout you chose last: whatever you picked most recently, in every window, private ones too, and after a restart (dwindle until you pick). Dwindle: a new tile splits the one you're on along its longer side, as Hyprland's. Master and stack: one big tile (the master) and the rest stacked beside it, as dwm's; Alt+M makes the tile you're on the master. Scroller: every tab of the space is a column on a strip, as niri's: those that fit show side by side, the others wait to the side until Alt+H or Alt+L brings them in; the tabs themselves stay plain tabs. Monocle: the tile you're on fills the view, Alt+H and Alt+L go to the others.",
   "options": [
+   {
+    "label": "The layout you chose last",
+    "value": "last"
+   },
    {
     "label": "Dwindle (Hyprland's)",
     "value": "dwindle"
@@ -2136,28 +2140,12 @@ export const SCHEMA = {
     "value": "monocle"
    }
   ],
-  "default": "dwindle"
- },
- "zenith.shell.scroller-tabs": {
-  "label": "The strip holds",
-  "type": "dropdown",
-  "desc": "Every tab of the space: as niri, each tab you open is a column on one strip, with no limit (essentials, pinned tabs and Firefox's groups stay out); the columns out of sight sleep. Only a split's tabs: the strip is a split you make, up to Shell › Tiles in one split.",
-  "options": [
-   {
-    "label": "Every tab of the space (niri)",
-    "value": "all"
-   },
-   {
-    "label": "Only a split's tabs",
-    "value": "split"
-   }
-  ],
-  "default": "all"
+  "default": "last"
  },
  "zenith.shell.scroller-width": {
   "label": "A new column",
   "type": "dropdown",
-  "desc": "How wide a new column is in the scroller; Alt+Shift+Y gives the one you're on the next of a third, half and two thirds; Alt+F the whole view and back; resize mode (Alt+R) h and l a tenth at a time.",
+  "desc": "How wide a new column is in the scroller. To change one: Alt+M (a third, half, two thirds), Alt+F (the whole view and back), drag the gap on its right, or Alt+R then h and l.",
   "options": [
    {
     "label": "A third of the view",
@@ -2178,21 +2166,27 @@ export const SCHEMA = {
   ],
   "default": "half"
  },
+ "zenith.shell.scroller-fill": {
+  "label": "Columns fill the view",
+  "type": "checkbox",
+  "desc": "With only one or two tabs, the columns widen to fill the view instead of leaving it half empty (a column you sized keeps its width). Off: niri's way, a lone half-width column with empty space beside it.",
+  "default": true
+ },
  "zenith.shell.scroller-focus": {
-  "label": "The view moves",
+  "label": "Going to another column, the strip slides",
   "type": "dropdown",
-  "desc": "When you go to another column (Alt+H, Alt+L, a click), how the strip slides. Only as far as it must: not at all if the column is already whole on screen, else just enough to show it whole, at the edge it came in from (niri's default). To put it in the middle: it always slides to the middle. To the middle, if the column you left won't fit beside it: both stay on screen when they fit together, else the new one goes to the middle (niri's on-overflow).",
+  "desc": "Say three columns are on screen and you press Alt+L. Just enough to show it: the strip slides only as far as it takes to show the next column whole (not at all if it already is). Always to the middle: the column you go to slides to the middle. To the middle only when needed: if the column you left and the new one both fit, nothing moves; if not, the new one goes to the middle.",
   "options": [
    {
-    "label": "Only as far as it must",
+    "label": "Just enough to show it",
     "value": "view"
    },
    {
-    "label": "To put it in the middle",
+    "label": "Always to the middle",
     "value": "centre"
    },
    {
-    "label": "To the middle, if the column you left won't fit beside it",
+    "label": "To the middle only when needed",
     "value": "overflow"
    }
   ],
@@ -2457,7 +2451,7 @@ export const SCHEMA = {
  "zenith.links.alt": {
   "label": "Alt+click a link",
   "type": "dropdown",
-  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, or nothing of Zenith's (the page's own, or Firefox's). While Zenith answers link clicks, Zen's own Glance key (Settings › Glance) moves to ⊞ (the Windows key); it's given back if every combo here is nothing.",
+  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, Little Zen (Zen's small window of its own), or nothing of Zenith's (the page's own, or Firefox's). While Zenith answers link clicks, Zen's own Glance key (Settings › Glance) moves to ⊞ (the Windows key), and Zen 1.25's Alt+click split is off; both come back if every combo here is nothing.",
   "options": [
    {
     "label": "Zen's Glance",
@@ -2470,6 +2464,10 @@ export const SCHEMA = {
    {
     "label": "A tile beside this one",
     "value": "tile"
+   },
+   {
+    "label": "Little Zen (a small window of its own)",
+    "value": "little"
    },
    {
     "label": "Nothing (the page's and Firefox's own)",
@@ -2481,7 +2479,7 @@ export const SCHEMA = {
  "zenith.links.alt-shift": {
   "label": "Alt+Shift+click a link",
   "type": "dropdown",
-  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, or nothing of Zenith's (the page's own, or Firefox's). ",
+  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, Little Zen (Zen's small window of its own), or nothing of Zenith's (the page's own, or Firefox's). ",
   "options": [
    {
     "label": "Zen's Glance",
@@ -2494,6 +2492,10 @@ export const SCHEMA = {
    {
     "label": "A tile beside this one",
     "value": "tile"
+   },
+   {
+    "label": "Little Zen (a small window of its own)",
+    "value": "little"
    },
    {
     "label": "Nothing (the page's and Firefox's own)",
@@ -2505,7 +2507,7 @@ export const SCHEMA = {
  "zenith.links.ctrl-alt": {
   "label": "Ctrl+Alt+click a link",
   "type": "dropdown",
-  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, or nothing of Zenith's (the page's own, or Firefox's). AltGr (the right Alt on layouts that have one, like ABNT2) counts as Ctrl+Alt.",
+  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, Little Zen (Zen's small window of its own), or nothing of Zenith's (the page's own, or Firefox's). AltGr (the right Alt on layouts that have one, like ABNT2) counts as Ctrl+Alt. While this does something, Zen 1.25's own Ctrl+Alt+click (Little Zen) is off.",
   "options": [
    {
     "label": "Zen's Glance",
@@ -2518,6 +2520,10 @@ export const SCHEMA = {
    {
     "label": "A tile beside this one",
     "value": "tile"
+   },
+   {
+    "label": "Little Zen (a small window of its own)",
+    "value": "little"
    },
    {
     "label": "Nothing (the page's and Firefox's own)",
@@ -2529,7 +2535,7 @@ export const SCHEMA = {
  "zenith.links.ctrl-shift": {
   "label": "Ctrl+Shift+click a link",
   "type": "dropdown",
-  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, or nothing of Zenith's (the page's own, or Firefox's). Firefox's own opens the link in a new tab in front.",
+  "desc": "Zen's Glance (a floating page you can keep as a tab), Peek (a lookup that leaves nothing behind), a tile beside the one you're in, Little Zen (Zen's small window of its own), or nothing of Zenith's (the page's own, or Firefox's). Firefox's own opens the link in a new tab in front.",
   "options": [
    {
     "label": "Zen's Glance",
@@ -2542,6 +2548,10 @@ export const SCHEMA = {
    {
     "label": "A tile beside this one",
     "value": "tile"
+   },
+   {
+    "label": "Little Zen (a small window of its own)",
+    "value": "little"
    },
    {
     "label": "Nothing (the page's and Firefox's own)",

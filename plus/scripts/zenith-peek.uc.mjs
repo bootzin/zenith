@@ -2,7 +2,7 @@
 // @name           Zenith Peek
 // @description    Zenith Plus: quick, disposable lookups in a floating Glance that leaves nothing behind.
 // @include        main
-// @version        0.18.6
+// @version        0.18.7
 // ==/UserScript==
 // SPDX-License-Identifier: GPL-3.0-or-later
 

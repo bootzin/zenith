@@ -246,19 +246,29 @@
   --zth-panel-filter: blur(calc(var(--zth-glass-blur) * 2)) saturate(calc(var(--zth-glass-sat) * 1.35)) brightness(var(--zth-backdrop-dim));
 
 
-  /* Under the pointer the glass lights up: a soft spot and a faint wash,
-     gentle on hover and full while pressed. Zenith Plus marks the surface,
-     follows the pointer and fades the light (--zth-press, 0 to 1; mod
-     stylesheets can't animate it themselves). It draws over whatever image
-     the surface already has (--zth-under-light: a container tab's tint),
-     and the two IDs outrank the rules that set those images. */
+  /* Under the pointer the glass responds as a thick, clear lens would, not
+     as a lamp: a broad, faint sheen leaning toward the pointer (no bright
+     core), the top edge thickening with light (the glass's depth), and a
+     small control swelling a touch as you press it, then settling. Gentle
+     on hover, full while pressed. Zenith Plus marks the surface, follows
+     the pointer and eases the level (--zth-press, 0 to 1; mod stylesheets
+     can't animate it themselves). It draws over whatever image the surface
+     already has (--zth-under-light: a container tab's tint), and the two
+     IDs outrank the rules that set those images. */
   & [zenith-press]:not(#zth-a, #zth-b) {
     background-image:
-      radial-gradient(circle var(--zth-press-r, 64px) at var(--zth-press-x, 50%) var(--zth-press-y, 50%),
-        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.9)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.42))),
-        transparent),
-      linear-gradient(light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.25)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.06))) 0 0),
+      radial-gradient(140% 120% at var(--zth-press-x, 50%) var(--zth-press-y, 50%),
+        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.2)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.09))) 0%,
+        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.07)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.03))) 45%,
+        transparent 75%),
+      linear-gradient(to bottom,
+        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.22)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.1))) 0,
+        transparent 38%),
       var(--zth-under-light, none) !important;
+  }
+
+  & :is(.zenith-bar .zb-mod, .zenith-bar .zb-task, .zs-pop button, #zenith-rice button, #zenith-routing-box button)[zenith-press]:not(#zth-a, #zth-b) {
+    transform: scale(calc(1 + var(--zth-press, 0) * 0.035));
   }
 }
 

@@ -31,6 +31,15 @@ const ZenithKeys = {
 
   init() {
     window.ZenithKeys = this; // the settings page, KeySheet, and tools/checks
+    // about:keyboard's search finds keys too, and shows conflicts.
+    BarLoader.page("keyboard-page.sys.mjs").then(url => {
+      try {
+        ChromeUtils.registerWindowActor("ZenithKeyboard", { parent: { esModuleURI: url }, child: { esModuleURI: url, events: { pageshow: {} } },
+          matches: ["about:keyboard*"], includeChrome: true });
+      } catch (e) {
+        if (e.name !== "NotSupportedError") console.error("[Zenith] about:keyboard", e); // (another window registered it)
+      }
+    }, () => {});
     this.CK = ChromeUtils.importESModule("moz-src:///browser/components/customkeys/CustomKeys.sys.mjs").CustomKeys;
     this.SU = ChromeUtils.importESModule("resource://gre/modules/ShortcutUtils.sys.mjs").ShortcutUtils;
     this.patchPage();
@@ -67,6 +76,7 @@ const ZenithKeys = {
       try {
         this.mirror();
         this.ready = true;
+        this.settle();
       } catch (e) {
         if (++tries < 20) setTimeout(start, 500);
         else console.error("[Zenith] keys in about:keyboard", e);
@@ -75,8 +85,34 @@ const ZenithKeys = {
     (window.delayedStartupPromise ?? Promise.resolve()).then(() => setTimeout(start, 0));
   },
 
+  // Zen 1.25's keys that land on the Shell's own: Little Zen's Alt+L (a
+  // system-wide key: it took Alt+L, the Shell's way right, from every Zen
+  // window too) and the Library's Alt+Shift+L (the Shell moves a tile right
+  // with it, so Zen's never came). Once each, while Zen's key is still its
+  // own and the Shell's is on: Zen's moves to a free key (about:keyboard
+  // changes it back, and lists both under Conflicts if it does).
+  MOVES: [
+    ["zen-new-little-window", "focus-right", "Alt+KeyL", { modifiers: "alt,shift", key: " " }, "Little Zen", "Alt+Shift+Space"],
+    ["zen-library-toggle", "move-right", "Alt+Shift+KeyL", { modifiers: "alt,shift", key: "O" }, "Zen's Library", "Alt+Shift+O"],
+  ],
+
+  settle() {
+    const P = Services.prefs, DONE = "zenith.internal.zen-keys-moved", done = new Set(P.getStringPref(DONE, "").split(",").filter(Boolean));
+    if (!P.getBoolPref("zenith.shell.keys", true)) return;
+    ShellKeys.read();
+    for (const [id, shell, combo, to, name, pretty] of this.MOVES) {
+      const key = document.getElementById(id);
+      if (!key || done.has(id) || ShellKeys.combos.get(shell) !== combo || this.fromAttrs(key) !== combo || this.CK.getDefaultKey(id)) continue;
+      done.add(id);
+      P.setStringPref(DONE, [...done].join(","));
+      this.CK.changeKey(id, to);
+      console.info(`[Zenith] ${name}'s key is now ${pretty} (${ShellKeys.pretty(combo)} is the Shell's)`);
+    }
+  },
+
   // about:keyboard asks Zen for its groups; Zenith's join them. (The module
-  // is shared by every window: the window the page is in answers.)
+  // is shared by every window: the window the page is in answers; Zen's own
+  // settings window has no page: the last browser window answers.)
   patchPage() {
     let M;
     try {
@@ -89,7 +125,7 @@ const ZenithKeys = {
     M.addKeys = async function (actor, keys) {
       const out = await orig.call(this, actor, keys);
       try {
-        actor.browsingContext.topChromeWindow?.ZenithKeys?.list(actor, out);
+        (actor.browsingContext?.topChromeWindow?.ZenithKeys ?? Services.wm.getMostRecentWindow("navigator:browser")?.ZenithKeys)?.list(actor, out);
       } catch (e) {
         console.error("[Zenith] keys in about:keyboard", e);
       }

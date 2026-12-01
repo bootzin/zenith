@@ -1,9 +1,9 @@
 /* --- Glass light: liquid glass lights up under the pointer -----------------
    With Glass edge on Liquid, a tab, an essential, the media card, the Peek
-   prompt, a notice or a card in the live panel glows softly under the
-   pointer while you hover it, and brighter while you press it: the light
-   follows the pointer, rises quickly and fades after you leave or let go
-   (inspired by Zia). Zenith Core draws it from --zth-press (0 to 1); this
+   prompt, a notice, a bar module or a popup row answers the pointer as a
+   thick lens would: a faint sheen leaning toward it and a brighter top
+   edge while you hover, stronger (and a small control swelling a touch)
+   while you press; it rises quickly and fades after you leave or let go. Zenith Core draws it from --zth-press (0 to 1); this
    sets it each frame, because a mod stylesheet can't register the property
    that a CSS animation of it would need. */
 const GlassLight = {

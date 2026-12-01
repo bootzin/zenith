@@ -2,7 +2,7 @@
 // @name           Zenith Plus
 // @description    Zenith Plus: real load and download progress, the sidebar minimap, zoom pills, page colours, the matching sidebar colour and more.
 // @include        main
-// @version        0.18.6
+// @version        0.18.7
 // ==/UserScript==
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -20,7 +20,7 @@
 // Settings live in Settings > Zen Mods > Zenith Plus. Zenith's six CSS mods
 // work without any of this. Peek has its own script, zenith-peek.uc.mjs.
 
-const ZENITH_VERSION = "0.18.6"; // (tools/bump_version.py keeps it)
+const ZENITH_VERSION = "0.18.7"; // (tools/bump_version.py keeps it)
 window.ZenithVersion = ZENITH_VERSION; // about:zenith-fetch, the rice file
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const root = document.documentElement;
@@ -87,6 +87,14 @@ function el(tag, attrs = {}) {
 const FIRST = !window.zenithPlusStarted;
 window.zenithPlusStarted = true;
 
+// Zen's Little Zen (1.25): a small window for a quick link, with no sidebar
+// or spaces. Only what's about the page starts there (its loading line,
+// zoom, dark pages, cookies, link hints, notices); no bars, layouts, Shell
+// keys, wallpaper or anything that moves tabs between spaces.
+const LITTLE = document.documentElement.hasAttribute("zen-little-window");
+const LITTLE_PARTS = new Set(["settings", "motion bridge", "window state", "link hints", "load edge", "not-secure hint", "page accent", "zoom pills",
+  "scroll feel", "palettes", "site appearance", "cookies", "notices on top"]);
+
 // Fast start (zenith.plus.fast-start): parts not needed for the first
 // picture wait until the page you're on has loaded (2.5 seconds at most),
 // then start one at a time while the browser is idle, so the page comes
@@ -135,7 +143,7 @@ const Later = (window.zenithLater ??= (() => {
 })());
 
 function start(name, fn, now = false) {
-  if (!FIRST) return;
+  if (!FIRST || (LITTLE && !LITTLE_PARTS.has(name))) return;
   if (!now) return Later.add(() => start(name, fn, true));
   const t0 = performance.now();
   try {

@@ -268,7 +268,9 @@
 }
 
 :root:has(#theme-Zenith-Panels:is([zenith-panels-tile-focus="accent"], [zenith-panels-tile-focus="gradient"], [zenith-panels-tile-focus="thick"]))
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"] {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"],
+:root:has(#theme-Zenith-Panels:is([zenith-panels-tile-focus="accent"], [zenith-panels-tile-focus="gradient"], [zenith-panels-tile-focus="thick"]))
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col] {
   --zth-ring: 2px;
   box-sizing: border-box;
   padding: var(--zth-ring) !important;
@@ -280,27 +282,37 @@
 }
 
 :root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="thick"])
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"] {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"],
+:root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="thick"])
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col] {
   --zth-ring: 3px;
 }
 
 :root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="accent"])
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected,
+:root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="accent"])
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col].deck-selected {
   background: var(--zth-accent) !important;
 }
 
 :root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="gradient"])
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected,
+:root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="gradient"])
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col].deck-selected {
   background: linear-gradient(45deg, var(--zth-pal-accent, var(--zth-accent)), var(--zth-pal-second, var(--zth-accent))) !important;
 }
 
 :root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="thick"])
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"].deck-selected,
+:root:has(#theme-Zenith-Panels[zenith-panels-tile-focus="thick"])
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col].deck-selected {
   background: var(--zth-pal-second, var(--zth-accent)) !important;
 }
 
 :root:has(#theme-Zenith-Panels[zenith-panels-tile-dim="dim"])
-  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"] {
+  #tabbrowser-tabpanels[zen-split-view="true"] > .browserSidebarContainer[zen-split="true"],
+:root:has(#theme-Zenith-Panels[zenith-panels-tile-dim="dim"])
+  #tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col] {
   transition: opacity calc(0.15s * var(--zth-speed)) var(--zth-ease);
 
   &:not(.deck-selected) {

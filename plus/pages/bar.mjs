@@ -602,7 +602,7 @@ function tasks(box) {
 
 // What's playing (Firefox's media controls of the tab): ▶/⏸ and its
 // title and artist; the icon plays or pauses, the title goes to its tab,
-// the wheel skips.
+// the wheel goes to the next thing playing (Shift+wheel skips a track).
 function media(box) {
   const m = mod("media");
   const btn = node("button", { type: "button", class: "zb-media-play", title: "Play or pause" });
@@ -673,10 +673,11 @@ function media(box) {
   // (A middle click mutes or unmutes it.)
   m.addEventListener("auxclick", e => e.button === 1 && tab?.isConnected && tab.toggleMuteAudio());
   m.addEventListener("wheel", e => {
-    // (With Shift: the next source.)
-    if (e.shiftKey && Math.abs(e.deltaY || e.deltaX) >= 1) return H()?.cycle();
-    if (!ctrl || Math.abs(e.deltaY) < 1) return;
-    if (e.deltaY > 0) ctrl.nextTrack();
+    // (With Shift: the next or previous track.)
+    if (!e.shiftKey) return H()?.wheel(e);
+    const d = e.deltaY || e.deltaX;
+    if (!ctrl || Math.abs(d) < 1) return;
+    if (d > 0) ctrl.nextTrack();
     else ctrl.prevTrack();
   }, { passive: true });
   draw();

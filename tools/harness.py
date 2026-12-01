@@ -248,7 +248,7 @@ class Zen:
                 shutil.rmtree(cache, ignore_errors=True)
         args = [ZEN_EXE, "-wait-for-browser", "-no-remote", *purge, "-profile", str(TEST_PROFILE), "--marionette",
                 "-remote-allow-system-access",
-                f"--window-size={self.width},{self.height}"]
+                "--window-size", f"{self.width},{self.height}"]
         if self.headless:
             args.append("--headless")
         # (Marionette's chrome context needs this since Firefox 138; set here

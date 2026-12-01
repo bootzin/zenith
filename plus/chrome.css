@@ -4522,33 +4522,50 @@ tab-group[split-view-group][zenith-strip] {
   z-index: 2 !important;
 }
 
-#tabbrowser-tabpanels[zenith-solo] > [zen-split]:not([zenith-split-solo]),
-/* The scroller (Shell › Layout): columns slide along the strip; the ones
-   beyond the edges are out of sight (and not drawn); no splitters (a
-   column's width is Alt+Shift+Y's, Alt+F's or resize mode's). */
-#tabbrowser-tabpanels[zenith-scroller] {
+/* The scroller (Shell › Layout): the space's tabs as columns side by side
+   over the page area, drawn where the strip has them (Layouts sets
+   --zc-x/y/w/h); the strip slides as one transform. An agent sheet
+   (Layouts.init) lets a page that isn't the selected tab's show. Over it,
+   a card for a sleeping column in view and a handle in each gap. */
+#tabbrowser-tabpanels[zenith-strip] {
+  position: relative;
   overflow: clip;
 
-  & > .zen-split-view-splitter {
-    display: none !important;
+  & > .browserSidebarContainer[zenith-col] {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    margin: 0 !important;
+    width: var(--zc-w) !important;
+    height: var(--zc-h) !important;
+    transform: translate(var(--zc-x), var(--zc-y)) !important;
+    transition: transform calc(0.22s * var(--zth-speed)) var(--zth-ease) !important;
+  }
+}
+
+#zenith-strip-layer {
+  position: fixed;
+  z-index: 3;
+  overflow: clip;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
   }
 
-  & > .browserSidebarContainer {
-    /* (A column that moved slides from where it was: --zth-col-dx/dy.) */
-    transform: translate(calc(var(--zth-strip-x, 0px) + var(--zth-col-dx, 0px)), var(--zth-col-dy, 0px)) !important;
-    transition: transform calc(0.22s * var(--zth-speed)) var(--zth-ease) !important;
-    will-change: transform;
-
-    &[zenith-off-strip] {
-      visibility: hidden;
-    }
+  & > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(var(--zc-x, 0px), var(--zc-y, 0px));
+    transition: transform calc(0.22s * var(--zth-speed)) var(--zth-ease);
+    pointer-events: auto;
   }
 
   /* A sleeping column in view: a card in its place. */
   & > .zenith-asleep {
-    position: absolute;
     box-sizing: border-box;
-    margin: 7px 6px 0 0;
+    width: var(--zc-w);
+    height: var(--zc-h);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -4559,8 +4576,6 @@ tab-group[split-view-group][zenith-strip] {
     background: var(--zth-panel-bg);
     color: var(--zth-ink, CanvasText);
     box-shadow: var(--zth-glass-shine);
-    transform: translateX(var(--zth-strip-x, 0px));
-    transition: transform calc(0.22s * var(--zth-speed)) var(--zth-ease);
     cursor: pointer;
 
     & img {
@@ -4579,6 +4594,32 @@ tab-group[split-view-group][zenith-strip] {
     & .zenith-asleep-note {
       color: var(--zth-ink-dim, GrayText);
       font-size: 12px;
+    }
+  }
+
+  /* The gap between two columns: drag it to size the column on its left. */
+  & > .zenith-strip-gap {
+    width: var(--zc-w);
+    height: 100%;
+    cursor: ew-resize;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 48px;
+      border-radius: var(--zth-radius-xs);
+      background: var(--zth-accent);
+      opacity: 0;
+      transform: translate(-50%, -50%);
+      transition: opacity calc(0.15s * var(--zth-speed)) var(--zth-ease);
+    }
+
+    &:hover::after,
+    &[dragging]::after {
+      opacity: 0.9;
     }
   }
 }

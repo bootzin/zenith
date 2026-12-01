@@ -41,16 +41,19 @@ const ShellKeys = {
     ["flip", "Alt+KeyE", "Flip the split's direction", "Tiles"],
     ["resize", "Alt+KeyR", "Resize mode (hjkl or arrows, = to even out, Esc)", "Tiles"],
     ["layout", "Alt+KeyY", "The space's next layout (dwindle, master, scroller, monocle)", "Tiles"],
-    ["layout-action", "Alt+Shift+KeyY", "Master: the tile becomes the master · Scroller: the column's next width", "Tiles"],
+    ["layout-back", "Alt+Shift+KeyY", "The space's layout before (monocle, scroller, master, dwindle)", "Tiles"],
+    ["layout-action", "Alt+KeyM", "Master: the tile becomes the master · Scroller: the column's next width", "Tiles"],
     ["consume-left", "Alt+BracketLeft", "Scroller: the tile joins the column on its left (stacked: leaves its column)", "Tiles"],
     ["consume-right", "Alt+BracketRight", "Scroller: the tile joins the column on its right (stacked: leaves its column)", "Tiles"],
     ["consume", "Alt+Comma", "Scroller: the next column's top tile joins this column", "Tiles"],
     ["expel", "Alt+Period", "Scroller: this column's bottom tile becomes a column of its own", "Tiles"],
     ["centre", "Alt+KeyC", "Scroller: the column you're on in the middle", "Tiles"],
-    ["scroll-left", "Ctrl+Alt+KeyH", "Scroll the page left", "Pages"],
-    ["scroll-down", "Ctrl+Alt+KeyJ", "Scroll the page down", "Pages"],
-    ["scroll-up", "Ctrl+Alt+KeyK", "Scroll the page up", "Pages"],
-    ["scroll-right", "Ctrl+Alt+KeyL", "Scroll the page right", "Pages"],
+    // (No key unless you give one: Ctrl+Alt+H is Zen's split, and Ctrl+Alt
+    // is AltGr on many layouts.)
+    ["scroll-left", "", "Scroll the page left", "Pages"],
+    ["scroll-down", "", "Scroll the page down", "Pages"],
+    ["scroll-up", "", "Scroll the page up", "Pages"],
+    ["scroll-right", "", "Scroll the page right", "Pages"],
     ["new-tab", "Alt+Enter", "New tab", "Tabs"],
     ["close", "Alt+Shift+KeyQ", "Close the tab", "Tabs"],
     ["sleep", "Alt+KeyU", "Put the tab to sleep", "Tabs"],
@@ -179,6 +182,7 @@ const ShellKeys = {
       case "launcher": return window.ZenithSwitcher?.show?.("", "open");
       case "dash": return DashLoader.toggle();
       case "layout": return Layouts.cycle();
+      case "layout-back": return Layouts.cycle(-1);
       case "layout-action": return Layouts.action();
       case "consume-left": return Layouts.consumeOrExpel("left");
       case "consume-right": return Layouts.consumeOrExpel("right");
@@ -218,9 +222,10 @@ const ShellModes = {
 
   resize() {
     if (this.mode === "resize") return this.end();
-    if (!Tiler.data()) return hint("Resize mode is for a split (Alt+Shift+Enter makes one)");
+    const here = () => !!Tiler.data() || Layouts.inStrip(gBrowser.selectedTab);
+    if (!here()) return hint("Resize mode is for a split (Alt+Shift+Enter makes one) or the scroller");
     this.mode = "resize";
-    this.left = () => !Tiler.data() && this.end();
+    this.left = () => !here() && this.end();
     gBrowser.tabContainer.addEventListener("TabSelect", this.left);
     this.pill();
   },
@@ -318,7 +323,7 @@ const Tiler = {
       onUnload(() => (G.splitGlance = glance));
     }
     if (this.S) {
-      Object.defineProperty(this.S, "MAX_TABS", { configurable: true, get: () => (Layouts.strip() ? Infinity : max), set: v => (max = v) });
+      Object.defineProperty(this.S, "MAX_TABS", { configurable: true, get: () => max, set: v => (max = v) });
       onUnload(() => {
         delete this.S.MAX_TABS;
         this.S.MAX_TABS = 4;

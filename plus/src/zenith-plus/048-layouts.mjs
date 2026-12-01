@@ -1,211 +1,222 @@
-/* --- Layouts: each space's own (Tiling and keys › Layout; Alt+Y the next one) ---------------
-   Dwindle: a new tile splits the one you're on along its longer side
-   (Hyprland's). Master: one master tile and a stack (dwm's: the master on
-   the left; or centred, the stack either side); Alt+Shift+Y makes the tile
-   you're on the master. Scroller: niri's, rule for rule. Tiles are
-   columns on a strip (every tab of the space, not essentials, pinned tabs
-   or Firefox's groups; Tiling and keys › The scroller's strip holds: or
-   only a split's tabs), with no limit on how many; a column can hold tiles
-   stacked (Alt+[ and Alt+] take the tile into the column beside it or out
-   of its own, Alt+, and Alt+. the next column's tile in, the last one out).
-   A new tab is a column right of yours. Closing a column you just opened
-   takes you back to the one you came from, else to the column on its
-   right (on its left at the end). The view moves as little as shows the
-   column whole, a gap from the edge (or centres it: Tiling and keys › The
-   scroller keeps the column you're on); columns slide into place. Widths:
-   a third, a half, two thirds (Alt+Shift+Y), the whole view (Alt+F), or
-   a tenth at a time (Alt+R, then h and l; j and k a stacked tile's
-   height); Alt+C centres the column. Columns out of view aren't drawn,
-   their pages asleep. Monocle: the tile you're on fills the
-   view (Alt+F's), Alt+H and Alt+L go to the others. */
+/* --- Layouts: each space's own (Tiling and keys › Layout; Alt+Y the next, Alt+Shift+Y the one before) ---
+   A layout only changes how a space's tabs are shown: the tabs stay plain
+   tabs, so the sidebar, folders, sleeping, the session and Ctrl+Tab see
+   them as they are.
+   Dwindle: a split's new tile splits the one you're on along its longer
+   side (Hyprland's). Master: one master tile and a stack (dwm's; or
+   centred, the stack either side); Alt+M makes the tile you're on the
+   master. Monocle: the tile you're on fills the view, Alt+H and Alt+L go
+   to the others.
+   Scroller (niri's): every tab of the space (not essentials, pinned tabs,
+   folders or Firefox's groups) is a column on a strip, in the sidebar's
+   order. The strip is drawn over the page area, nothing more: the columns
+   in view are shown side by side (Zen's zenModeActive keeps a page that
+   isn't the selected tab's painted), the rest wait to the side as
+   background tabs. A new tab is a column right of yours. A column can hold
+   tiles stacked (Alt+[ and Alt+], Alt+, and Alt+., or Alt+drag onto a
+   column's top or bottom); its width is a new column's (Tiling and keys),
+   Alt+M the next of a third, a half, two thirds, Alt+F the whole view,
+   Alt+R then h and l a tenth at a time, or the gap between two columns
+   dragged. A tab's place (its column, width, height) is kept with the
+   session.
+   The layout you chose last is every unset space's, in every window
+   (private ones too) and after a restart; dwindle until you choose. */
 const Layouts = {
   ALL: ["dwindle", "master", "scroller", "monocle"],
   NAMES: { dwindle: "Dwindle", master: "Master and stack", scroller: "Scroller", monocle: "Monocle" },
-  PREF: "zenith.shell.layout",
+  PREF: "zenith.shell.layout", // a space you haven't set: "" or "last" (the layout you chose last), or one of ALL
+  LAST: "zenith.internal.layout.last", // the layout you chose last
   SPACES: "zenith.internal.layout.spaces", // { space: layout }
-  WIDTHS: [1 / 3, 1 / 2, 2 / 3], // niri's preset column widths (Alt+Shift+Y)
-  STRIP: "zenith.shell.scroller-tabs", // all · split
+  WIDTHS: [1 / 3, 1 / 2, 2 / 3], // niri's preset column widths (Alt+M)
   FOCUS: "zenith.shell.scroller-focus", // view · centre · overflow (niri's center-focused-column never · always · on-overflow)
   LONE: "zenith.shell.scroller-centre-lone", // niri's always-center-single-column
-  widths: new WeakMap(), // a column's tiles → its width (a share of the view, niri's proportion)
-  full: new WeakSet(), // a column's tiles while it takes the whole view (Alt+F)
-  heights: new WeakMap(), // a stacked tile → its weight in its column
+  NEW_WIDTH: "zenith.shell.scroller-width", // third · half · twothirds · full
+  FILL: "zenith.shell.scroller-fill", // too few columns widen to fill the view
+  KEPT: "zenith.internal.layout.kept", // { space: [shape…] }: its splits while the space is a scroller
+  KEY: "zenith-col", // a tab's place on the strip, kept with the session: { c: column, w: width, h: height, f: width before Alt+F }
+  places: new WeakMap(),
   seen: new WeakMap(), // a tile → when you were last on it (a column comes back to that tile)
   clock: 0,
   back: null, // niri's activate_prev_column_on_removal: { tab, from, view }
   burst: null, // the last tab opened while you stayed on a column: { from, tab }
-  unrestored: new WeakSet(), // a strip's columns whose pages wait to come into view
-  slept: new WeakSet(), // columns you put to sleep in view: they stay asleep until you go to them
+  slept: new WeakSet(), // columns you put to sleep in view: a card until you go to them
   cards: new Map(), // a sleeping column in view → its card
-  fresh: new WeakMap(), // a new tab → { after: the column it goes right of, from: the column you were on }
-  KEPT: "zenith.internal.layout.kept", // { space: [shape…] }: its splits while the strip holds its tabs
+  views: new Map(), // space → where the view's left edge is on its strip (px)
 
   init() {
     window.ZenithLayouts = this; // the bar's module, the settings page, tools/checks
     const P = Services.prefs, W = window.gZenWorkspaces;
-    // A strip would be saved with the session as one split of many tabs,
-    // and Firefox restores a split only once it has the tabs it counted (Zen's
-    // hold 4), before Zenith runs: its tabs would never come back. So what
-    // Firefox and Zen write is cleaned first: such a split's tabs are saved
-    // as plain tabs (the strip is made again from them at start).
+    // A strip saved by 0.18.5 or 0.18.6 (one split of many tabs) can't be
+    // restored by Zen: what Firefox and Zen write is cleaned, and lost tabs
+    // offered back (rescue).
     sessionSaneOnce();
     (window.SessionStore?.promiseAllWindowsRestored ?? Promise.resolve()).then(() => setTimeout(() => this.rescue().catch(e => console.error("[Zenith] a strip's lost tabs", e)), 2500));
-    // A strip's column pinned, made an essential, put in a folder or sent to
-    // another space leaves the strip first: Zen moves a split's tabs
-    // together, so the whole strip would follow it.
-    const leave = tabs => {
-      for (const t of [].concat(tabs ?? [])) if (Tiler.data(t)?.zenithStrip) Tiler.S.removeTabFromGroup(t, undefined, { changeTab: false });
-    };
-    for (const [owner, name] of [[gBrowser, "pinTab"], [window.gZenPinnedTabManager, "addToEssentials"], [window.gZenFolders, "createFolder"],
-                                 [W, "moveTabToWorkspace"], [W, "moveTabsToWorkspace"]]) {
-      const orig = owner?.[name];
-      if (!orig) continue;
-      owner[name] = function (tabs, ...rest) {
-        try {
-          leave(tabs);
-        } catch (e) {
-          console.error("[Zenith] strip", e);
-        }
-        return orig.call(this, tabs, ...rest);
-      };
-      onUnload(() => (owner[name] = orig));
+    this.migrate();
+    // A column's page shown though it isn't the selected tab's: Firefox's
+    // deck hides every other panel with a rule only a browser-level (agent)
+    // sheet can undo.
+    const SHEET = "data:text/css," + encodeURIComponent("#tabbrowser-tabpanels[zenith-strip] > .browserSidebarContainer[zenith-col] " +
+      "{ -moz-subtree-hidden-only-visually: 0 !important; visibility: inherit !important; }");
+    try {
+      window.windowUtils.loadSheetUsingURIString(SHEET, window.windowUtils.AGENT_SHEET);
+      onUnload(() => window.windowUtils.removeSheetUsingURIString(SHEET, window.windowUtils.AGENT_SHEET));
+    } catch (e) {
+      console.error("[Zenith] scroller: the columns' sheet", e);
     }
-    // Another space: its layout (monocle fills the view there, or stops).
     this.here = W?.activeWorkspace;
     const spaceChanged = () => {
       const was = this.here && this.of(this.here);
       this.here = W?.activeWorkspace;
       if (was === "monocle" && this.of() !== "monocle") SplitSolo.off();
-      if (this.of() === "monocle") this.solo();
-      setTimeout(() => this.shown(), 0); // (once the space's tab is shown)
-      this.soon();
+      if (this.of() === "monocle") setTimeout(() => this.solo(), 0);
+      if (this.of() === "scroller") this.absorb();
+      this.paintSoon();
       this.tell();
     };
     W?.addChangeListeners?.(spaceChanged);
     const select = () => {
-      const how = this.of(), tab = gBrowser.selectedTab;
+      const tab = gBrowser.selectedTab;
       this.seen.set(tab, ++this.clock);
       this.slept.delete(tab);
-      // (niri: once you go to another column. Zen selects tabs itself while
-      // the strip takes one in: those aren't you going anywhere.)
-      if (!this.gathering && !this.arranging && !this.settling) {
+      if (!this.selecting) {
         if (this.back?.tab !== tab) this.back = null;
         if (this.burst?.from !== tab) this.burst = null;
       }
-      this.unrestored.delete(tab); // (SessionStore restores the tab you're on)
-      this.shown();
-      if (how === "monocle") this.solo();
-      else if (how === "scroller" && !this.arranging && Tiler.data(tab)) this.arrange(tab);
-      if (how === "scroller" && !this.gathering && this.members().includes(tab) && !this.whole()) this.soon();
-    };
-    // A strip takes in every new tab of its space as a column right of the
-    // one you're on, as niri's (Ctrl+T, a link, a page from another app);
-    // tabs opened one after another while you stay put (links opened in
-    // the background) keep the order you opened them in.
-    const opened = e => {
-      const tab = e.target, from = gBrowser.selectedTab, b = this.burst;
-      if (this.strip() && from !== tab && (Tiler.data(from)?.zenithStrip || this.members().includes(from))) {
-        const after = b?.from === from && b.tab.isConnected && !b.tab.closing ? b.tab : from;
-        this.fresh.set(tab, { after, from });
-        this.burst = { from, tab };
-      }
-      this.soon();
-    };
-    gBrowser.tabContainer.addEventListener("TabOpen", opened);
-    // Zen restores every page of a split as it shows it: a strip has every
-    // tab of its space, so opening the browser loaded them all. A column's
-    // page is restored when it comes into view instead (Layouts.after).
-    const restoring = e => {
-      const tabs = e.detail?.tabs, data = tabs?.length && !e.detail.zenith ? Tiler.data(tabs[0]) : null;
-      if (!data || !this.scroller(data)) return;
-      const now = tabs.filter(t => t === gBrowser.selectedTab);
-      for (const t of tabs) if (!now.includes(t)) this.unrestored.add(t);
-      tabs.splice(0, tabs.length, ...now);
-    };
-    // (Before SessionStore's own, on the tab strip.)
-    window.addEventListener("TabSplitViewActivate", restoring, true);
-    const scope = () => (this.strip() ? this.soon() : null);
-    Services.prefs.addObserver(this.STRIP, scope);
-    onUnload(() => {
-      gBrowser.tabContainer.removeEventListener("TabOpen", opened);
-      window.removeEventListener("TabSplitViewActivate", restoring, true);
-      Services.prefs.removeObserver(this.STRIP, scope);
-    });
-    // After the session is back: a strip space's tabs on their strip; a
-    // monocle space's tile you're on alone.
-    (window.SessionStore?.promiseAllWindowsRestored ?? Promise.resolve()).then(() => setTimeout(() => {
       if (this.of() === "monocle") this.solo();
-      this.soon();
-    }, 500));
-    // The scroller: Zen lays a split out (sizes that add up to the view);
-    // a scroller's columns are then moved to where they are on the strip,
-    // those beyond either edge out of sight.
-    const S = window.gZenViewSplitter, grid = S?.applyGridLayout;
-    if (grid) {
-      S.applyGridLayout = function (node) {
-        const done = grid.apply(this, arguments);
-        try {
-          Layouts.after(node);
-        } catch (e) {
-          console.error("[Zenith] scroller", e);
-        }
-        return done;
-      };
-      onUnload(() => (S.applyGridLayout = grid));
-    }
-    // A tile closed: the master layout laid out again; a column off its
-    // strip, and the tile that takes over is niri's (Layouts.successor).
-    const closed = e => {
-      const tab = e.target, data = tab === gBrowser.selectedTab && this.of() === "scroller" ? Tiler.data(tab) : null;
-      const next = data ? this.successor(tab, data) : null;
-      const view = next && this.back?.tab === tab ? this.back.view : null;
-      this.back = null;
-      // (Selected now: Zen's own would pick the split's first tab.)
-      if (next) gBrowser.selectedTab = next;
-      setTimeout(() => this.closed(tab, next, view), 0);
+      this.paintSoon();
+      this.guardSoon();
     };
-    gBrowser.tabContainer.addEventListener("TabSelect", select);
-    // (Before Zen's own, which takes the tab out of its split.)
-    window.addEventListener("TabClose", closed, true);
-    // Firefox picks the tab to show after closing one (sometimes before the
-    // close event): in the scroller, niri's.
+    // niri: a new tab is a column right of the one you're on; tabs opened one
+    // after another while you stay put (links opened in the background) keep
+    // the order you opened them in.
+    const opened = e => {
+      const tab = e.target, from = gBrowser.selectedTab;
+      if (this.of() === "scroller" && from !== tab && this.members().includes(from) && this.member(tab)) {
+        const b = this.burst, after = b?.from === from && b.tab.isConnected && !b.tab.closing && this.member(b.tab) ? b.tab : this.last(from);
+        if (after && after !== tab) {
+          try {
+            gBrowser.moveTabAfter(tab, after);
+          } catch (err) {
+            console.error("[Zenith] scroller: a new column", err);
+          }
+        }
+        this.burst = { from, tab };
+        this.back = { tab, from, view: this.views.get(this.space()) };
+      }
+      this.paintSoon();
+    };
+    // Closing the tab you're on: the next is niri's (Layouts.successor).
+    const closed = e => {
+      const tab = e.target;
+      if (tab !== gBrowser.selectedTab || this.of() !== "scroller" || !this.members().includes(tab)) return this.paintSoon();
+      const next = this.successor(tab), back = this.back?.tab === tab ? this.back : null;
+      this.back = null;
+      if (back?.view != null && next === back.from) this.views.set(this.space(), back.view);
+      if (next) {
+        this.selecting = true;
+        try {
+          gBrowser.selectedTab = next;
+        } finally {
+          this.selecting = false;
+        }
+      }
+      this.paintSoon();
+    };
+    const repaint = () => this.paintSoon();
+    const C = gBrowser.tabContainer;
+    C.addEventListener("TabSelect", select);
+    C.addEventListener("TabOpen", opened);
+    window.addEventListener("TabClose", closed, true); // (before Firefox picks a tab)
+    const EVENTS = ["TabMove", "TabPinned", "TabUnpinned", "TabGrouped", "TabUngrouped", "TabHide", "TabShow", "TabBrowserDiscarded",
+                    "TabBrowserInserted", "SSTabRestored", "TabAttrModified"];
+    for (const ev of EVENTS) C.addEventListener(ev, repaint);
+    for (const ev of ["MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited", "fullscreen"]) window.addEventListener(ev, repaint);
+    // Firefox picks the tab to show after closing or unloading one: in the
+    // scroller, niri's (never one of the tabs going: `exclude`).
     const blurTo = gBrowser._findTabToBlurTo;
     if (blurTo) {
       gBrowser._findTabToBlurTo = function (tab, exclude) {
         try {
-          const data = Layouts.of() === "scroller" ? Tiler.data(tab) : null;
-          const next = data && Layouts.successor(tab, data);
-          if (next && !exclude?.includes?.(next)) return next;
+          const next = Layouts.of() === "scroller" && Layouts.members().includes(tab) ? Layouts.successor(tab, [tab, ...(exclude ?? [])]) : null;
+          if (next) return next;
         } catch {}
         return blurTo.apply(this, arguments);
       };
       onUnload(() => (gBrowser._findTabToBlurTo = blurTo));
     }
-    // The page area resized (the sidebar opened, the window): the strip's
-    // columns are in px, so laid out again.
-    let sizing = 0;
-    const resized = new ResizeObserver(() => {
-      cancelAnimationFrame(sizing);
-      sizing = requestAnimationFrame(() => {
-        const data = Tiler.data();
-        if (data && this.scroller(data)) Tiler.S.applyGridLayout(data.layoutTree);
-      });
-    });
+    // A split made in a scroller space (Zen's Split, a link opened in a
+    // split, a tab dropped on a page): columns side by side instead.
+    const S = window.gZenViewSplitter, split = S?.splitTabs;
+    if (split) {
+      S.splitTabs = function (tabs, ...rest) {
+        if (Layouts.of() === "scroller" && !Tiler.glanceSplit && Array.isArray(tabs) && tabs.length > 1 && tabs.every(t => Layouts.member(t))) {
+          try {
+            return void Layouts.side(tabs);
+          } catch (e) {
+            console.error("[Zenith] scroller: a split as columns", e);
+          }
+        }
+        return split.call(this, tabs, ...rest);
+      };
+      onUnload(() => (S.splitTabs = split));
+    }
+    // A click in a column's page: that column is the one you're on.
+    const press = e => {
+      const box = e.target?.closest?.(".browserSidebarContainer[zenith-col]");
+      const tab = box && gBrowser.getTabForBrowser(box.querySelector("browser"));
+      if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
+    };
+    gBrowser.tabpanels.addEventListener("mousedown", press, true);
+    // The page area resized (the sidebar opened, the window): laid out again.
+    const resized = new ResizeObserver(repaint);
     resized.observe(gBrowser.tabpanels);
-    onUnload(() => resized.disconnect());
     const prefs = () => {
       const data = Tiler.data();
       if (data && this.of() === "master") this.master(data);
+      this.paintSoon();
       this.tell();
     };
-    for (const p of [this.PREF, "zenith.shell.master", "zenith.shell.master-ratio"]) P.addObserver(p, prefs);
+    const PREFS = [this.PREF, this.LAST, this.SPACES, this.FOCUS, this.LONE, this.NEW_WIDTH, this.FILL, "zenith.shell.master", "zenith.shell.master-ratio"];
+    for (const p of PREFS) P.addObserver(p, prefs);
     onUnload(() => {
       W?.removeChangeListeners?.(spaceChanged);
-      gBrowser.tabContainer.removeEventListener("TabSelect", select);
+      C.removeEventListener("TabSelect", select);
+      C.removeEventListener("TabOpen", opened);
       window.removeEventListener("TabClose", closed, true);
-      for (const p of [this.PREF, "zenith.shell.master", "zenith.shell.master-ratio"]) P.removeObserver(p, prefs);
+      for (const ev of EVENTS) C.removeEventListener(ev, repaint);
+      for (const ev of ["MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited", "fullscreen"]) window.removeEventListener(ev, repaint);
+      gBrowser.tabpanels.removeEventListener("mousedown", press, true);
+      resized.disconnect();
+      for (const p of PREFS) P.removeObserver(p, prefs);
+      this.clear();
+      this.layer?.remove();
     });
+    // After the session is back: old strips back to tabs, a scroller space's
+    // splits taken in, a monocle space's tile alone.
+    (window.SessionStore?.promiseAllWindowsRestored ?? Promise.resolve()).then(() => setTimeout(() => {
+      try {
+        this.tidy();
+        if (this.of() === "scroller") this.absorb();
+        if (this.of() === "monocle") this.solo();
+      } catch (e) {
+        console.error("[Zenith] layouts after the session", e);
+      }
+      this.paintSoon();
+      this.guardSoon();
+    }, 500));
+    this.paintSoon();
     this.tell(); // (the bar's layout module, if it came first)
+  },
+
+  // 0.18.6 and before: the settings' layout was every space's default and
+  // came first as scroller for some; now an unset space has the layout you
+  // chose last (dwindle until you choose).
+  migrate() {
+    const P = Services.prefs;
+    if (P.getBoolPref("zenith.internal.layout.migrated-187", false)) return;
+    P.setBoolPref("zenith.internal.layout.migrated-187", true);
+    if (P.getStringPref(this.PREF, "") === "scroller") P.clearUserPref(this.PREF);
+    P.clearUserPref("zenith.shell.scroller-tabs"); // (the strip is every tab of the space now)
   },
 
   space() {
@@ -271,7 +282,6 @@ const Layouts = {
     this.rescueOffered = lost.length; // (tools/checks)
   },
 
-
   spaces() {
     try {
       return JSON.parse(Services.prefs.getStringPref(this.SPACES, "") || "{}");
@@ -281,28 +291,38 @@ const Layouts = {
   },
 
   of(space = this.space()) {
-    const own = this.spaces()[space], def = Services.prefs.getStringPref(this.PREF, "");
-    return this.ALL.includes(own) ? own : this.ALL.includes(def) ? def : "dwindle";
+    const P = Services.prefs, own = space ? this.spaces()[space] : null;
+    if (this.ALL.includes(own)) return own;
+    const def = P.getStringPref(this.PREF, "");
+    if (this.ALL.includes(def)) return def;
+    const last = P.getStringPref(this.LAST, "");
+    return this.ALL.includes(last) ? last : "dwindle";
   },
 
   set(how, space = this.space()) {
     if (!this.ALL.includes(how)) return;
     const was = this.of(space), all = this.spaces();
-    all[space] = how;
+    if (space) all[space] = how;
     Services.prefs.setStringPref(this.SPACES, JSON.stringify(all));
-    if (was === how) return;
-    try {
-      this.leave(was);
-      this.enter(how);
-    } catch (e) {
-      console.error("[Zenith] layout", e);
+    Services.prefs.setStringPref(this.LAST, how);
+    if (was !== how) {
+      try {
+        this.leave(was);
+        this.enter(how);
+      } catch (e) {
+        console.error("[Zenith] layout", e);
+      }
     }
+    this.paintSoon();
+    this.guardSoon();
     hint(`Layout: ${this.NAMES[how]}`);
     this.tell();
   },
 
-  cycle() {
-    this.set(this.ALL[(this.ALL.indexOf(this.of()) + 1) % this.ALL.length]);
+  // Alt+Y the next layout, Alt+Shift+Y the one before.
+  cycle(by = 1) {
+    const n = this.ALL.length;
+    this.set(this.ALL[(this.ALL.indexOf(this.of()) + by + n) % n]);
   },
 
   // (The bar's layout module listens.)
@@ -315,15 +335,7 @@ const Layouts = {
     if (how === "master" && data) {
       data.zenithBefore ??= this.shape(data.layoutTree); // (back as it was when the space leaves Master)
       this.master(data);
-    }
-    else if (how === "scroller" && this.strip()) {
-      this.keep();
-      this.gather(true);
-    }
-    else if (how === "scroller" && data) {
-      this.lay(data);
-      this.arrange(gBrowser.selectedTab);
-    }
+    } else if (how === "scroller") this.absorb();
     else if (how === "monocle") this.solo();
   },
 
@@ -336,126 +348,41 @@ const Layouts = {
       if (same) this.build(data, before);
     }
     if (was === "scroller") {
-      const data = Tiler.data() ?? Tiler.data(this.members().find(t => Tiler.data(t)));
-      gBrowser.tabpanels.removeAttribute("zenith-scroller");
-      gBrowser.tabpanels.style.removeProperty("--zth-strip-x");
-      this.card([]);
-      // A strip made of the whole space goes back to tabs; a split stays.
-      // (Zen keeps no mark of a strip across restarts: the setting says.)
-      if (data && (data.zenithStrip || Services.prefs.getStringPref(this.STRIP, "") !== "split")) {
-        this.dissolve(data);
-        return this.unkeep();
-      }
-      if (data) {
-        data.zenithView = null;
-        Tiler.even(data.layoutTree);
-      }
+      this.clear();
+      this.unkeep();
     }
   },
 
-  /* The strip: the scroller with every tab of the space on it. */
+  // (Kept for the other parts' sake: a scroller space.)
   strip(space = this.space()) {
-    return this.of(space) === "scroller" && Services.prefs.getStringPref(this.STRIP, "") !== "split";
+    return this.of(space) === "scroller";
   },
 
-  // The space's tabs that are columns, in the sidebar's order: not
-  // essentials, pinned tabs (folders' too), Firefox's groups, Zen's empty tab.
+  // A tab that can be a column: not an essential, a pinned tab (folders'
+  // too), in a Firefox group or a split, Zen's empty tab or a Glance.
+  member(t) {
+    return !!t && !t.pinned && !t.closing && !t.hidden && !t.hasAttribute("zen-essential") && !t.hasAttribute("zen-empty-tab") &&
+      !t.hasAttribute("zen-glance-tab") && !t.group && !t.splitView;
+  },
+
+  // The space's columns' tabs, in the sidebar's order.
   members() {
-    return gBrowser.visibleTabs.filter(t => !t.pinned && !t.hasAttribute("zen-essential") && !t.hasAttribute("zen-empty-tab") &&
-      !t.hasAttribute("zen-glance-tab") && !t.closing && (!t.group || t.group.hasAttribute("split-view-group")));
+    return gBrowser.visibleTabs.filter(t => this.member(t));
   },
 
-  // Every member already on one strip?
-  whole(tabs = this.members()) {
-    const data = Tiler.data(tabs[0]);
-    return tabs.length < 2 || (!!data && tabs.every(t => data.tabs.includes(t)));
-  },
-
-  soon() {
-    if (this.soonTimer) return;
-    this.soonTimer = setTimeout(() => {
-      this.soonTimer = null;
-      try {
-        if (this.strip()) this.gather();
-        else this.tidy();
-      } catch (e) {
-        console.error("[Zenith] strip", e);
-      }
-    }, 60);
-  },
-
-  // A strip left behind in a space that isn't a scroller's (a strip from
-  // before 0.18, or one whose layout changed while Zen was closed): more
-  // tiles than a split may have, so back to tabs.
+  // A strip from 0.18.6 or before (a split of more than 4 tabs) back to tabs.
   tidy() {
-    const S = Tiler.S, max = S?.MAX_TABS ?? 4;
-    if (!S || max === Infinity) return;
-    const here = new Set(gBrowser.visibleTabs);
-    for (const data of [...(S._data ?? [])]) {
-      if (data.tabs.length > max && data.tabs.some(t => here.has(t))) this.dissolve(data);
-    }
+    const S = Tiler.S;
+    for (const data of [...(S?._data ?? [])]) if (data.tabs.length > 4) this.dissolve(data);
   },
 
-  // The space's tabs onto one strip: those missing go after the column
-  // before them in the sidebar; the strip's order is the sidebar's.
-  // (Only while you're on one of its columns, or entering the layout: on a
-  // pinned tab or an essential the strip waits, Zen showing that tab alone.)
-  gather(force = false) {
-    if (this.gathering || !this.strip()) return;
-    const tabs = this.members(), S = Tiler.S;
-    if (!S || this.whole(tabs)) return;
-    const sel = gBrowser.selectedTab, here = tabs.includes(sel);
-    if (!here && !force) return;
-    this.gathering = true;
-    try {
-      let data = Tiler.data(here && Tiler.data(sel) ? sel : tabs.find(t => Tiler.data(t)) ?? tabs[0]);
-      // Another split's tabs leave it first.
-      for (const t of tabs) {
-        const d = Tiler.data(t);
-        if (d && d !== data) S.removeTabFromGroup(t, undefined, { changeTab: false });
-      }
-      data = data && S._data.includes(data) ? data : null;
-      const view = data?.zenithView ?? null;
-      const cols = data ? this.cols(data).map(c => c.filter(t => tabs.includes(t))).filter(c => c.length) : [];
-      const placed = t => cols.some(c => c.includes(t));
-      // Each new one a column right of the one it was opened from (in the
-      // order they were opened); one from elsewhere (restored, sent from
-      // another space) after the column before it in the sidebar.
-      let pending = tabs.filter(t => !placed(t)), moved = true;
-      while (pending.length && moved) {
-        moved = false;
-        for (const t of [...pending]) {
-          // (One you're on now, opened in front: right of the column you
-          // came from, after any opened behind it.)
-          const f = this.fresh.get(t), after = f && (t === sel ? f.from : f.after), ci = f ? cols.findIndex(c => c.includes(after)) : -1;
-          if (f && ci < 0 && pending.includes(after)) continue; // (its own first)
-          let at = ci + 1;
-          if (ci < 0) {
-            const before = tabs.slice(0, tabs.indexOf(t)).reverse().find(placed);
-            at = before ? cols.findIndex(c => c.includes(before)) + 1 : 0;
-          }
-          cols.splice(at, 0, [t]);
-          // (niri: closing it at once goes back to the column you came from.)
-          if (f && t === sel) this.back = { tab: t, from: f.from, view };
-          this.fresh.delete(t);
-          pending = pending.filter(x => x !== t);
-          moved = true;
-        }
-      }
-      const order = cols.flat();
-      if (data) S.splitTabs([data.tabs[0], ...order.filter(t => !data.tabs.includes(t))], undefined, -1, { activate: false });
-      else S.splitTabs(order, "vsep", here ? order.indexOf(sel) : -1, { activate: here });
-      data = Tiler.data(order[0]);
-      if (!data) return;
-      data.zenithStrip = true;
-      this.relay(data, cols, here ? sel : null);
-    } finally {
-      this.gathering = false;
-      // (Zen may select a tile a moment later, as it shows the split.)
-      clearTimeout(this.settled);
-      this.settling = true;
-      this.settled = setTimeout(() => (this.settling = false), 150);
-    }
+  // A split back to its tabs, the one you're on still shown.
+  dissolve(data) {
+    const S = Tiler.S, i = S._data.indexOf(data), sel = gBrowser.selectedTab;
+    if (i < 0) return;
+    S.removeGroup(i);
+    if (gBrowser.selectedTab !== sel && sel.isConnected) gBrowser.selectedTab = sel;
+    Tiler.save();
   },
 
   // A split's tree as build() takes it: [direction, [tab | shape…], sizes].
@@ -476,15 +403,26 @@ const Layouts = {
     }
   },
 
-  // Entering the strip: the space's splits (their tiles side by side or
-  // stacked, their sizes) kept, by tab, across restarts too, to come back
-  // when the space leaves the scroller.
-  keep(space = this.space()) {
-    const here = new Set(this.members()), all = this.kept();
-    const splits = (Tiler.S?._data ?? []).filter(d => !d.zenithStrip && d.tabs.some(t => here.has(t)));
-    if (splits.length) all[space] = splits.map(d => this.shape(d.layoutTree, true));
-    else delete all[space];
+  // A scroller space's splits: kept (by tab, across restarts too) to come
+  // back when the space leaves the scroller, and meanwhile columns: a
+  // split's side-by-side tiles each a column, a stack one stacked column.
+  absorb(space = this.space()) {
+    const S = Tiler.S, here = new Set(gBrowser.visibleTabs), all = this.kept(), list = all[space] ?? [];
+    const splits = (S?._data ?? []).filter(d => d.tabs.some(t => here.has(t)));
+    if (!splits.length) return;
+    const sel = gBrowser.selectedTab;
+    for (const d of splits) {
+      const shape = this.shape(d.layoutTree);
+      list.push(this.shape(d.layoutTree, true));
+      this.dissolve(d);
+      const leaves = s => (Array.isArray(s) ? s[1].flatMap(leaves) : [s]);
+      const cols = !Array.isArray(shape) ? [[shape]] : shape[0] === "column" ? [leaves(shape)]
+        : shape[1].flatMap(k => (Array.isArray(k) && k[0] === "column" ? [leaves(k)] : leaves(k).map(t => [t])));
+      for (const col of cols) this.restack(col);
+    }
+    all[space] = list;
     Services.prefs.setStringPref(this.KEPT, JSON.stringify(all));
+    if (sel.isConnected && gBrowser.selectedTab !== sel) gBrowser.selectedTab = sel;
   },
 
   // Leaving it: those splits back as they were (their tabs still here).
@@ -496,7 +434,7 @@ const Layouts = {
     for (const ids of shapes) {
       try {
         const shape = live(ids), tabs = this.tabsIn(shape);
-        if (tabs.length < 2 || tabs.some(t => !t || t.closing || Tiler.data(t) || !this.members().includes(t))) continue;
+        if (tabs.length < 2 || tabs.some(t => !t || !this.member(t))) continue;
         S.splitTabs(tabs, undefined, -1, { activate: false });
         const data = Tiler.data(tabs[0]);
         if (data) this.build(data, shape);
@@ -504,27 +442,7 @@ const Layouts = {
         console.error("[Zenith] layout", e);
       }
     }
-    gBrowser.selectedTab = sel;
-  },
-
-  // The page area as the tab you're on has it: a strip's shift only on a
-  // strip (Layouts.after sets it); none left over on another space's tab.
-  shown() {
-    const data = Tiler.data(gBrowser.selectedTab);
-    if (data && this.scroller(data)) return;
-    gBrowser.tabpanels.removeAttribute("zenith-scroller");
-    gBrowser.tabpanels.style.removeProperty("--zth-strip-x");
-    this.card([]);
-  },
-
-  // A strip back to the space's tabs, the one you're on shown.
-  dissolve(data) {
-    const S = Tiler.S, i = S._data.indexOf(data), sel = gBrowser.selectedTab;
-    if (i < 0) return;
-    for (const t of data.tabs) t.linkedBrowser?.closest(".browserSidebarContainer")?.removeAttribute("zenith-off-strip");
-    S.removeGroup(i);
-    gBrowser.selectedTab = sel;
-    Tiler.save();
+    if (sel.isConnected && gBrowser.selectedTab !== sel) gBrowser.selectedTab = sel;
   },
 
   solo() {
@@ -588,129 +506,160 @@ const Layouts = {
     } else this.build(data, ["row", [m, col(rest)], [ratio, 100 - ratio]]);
   },
 
-  /* The scroller, as niri's: the split's tree is a row of columns, each a
-     tile or a stack of them; every column stays in the split (one group
-     in the sidebar). Its own width (niri's proportion of the view, gaps
-     taken out), the strip as wide as they are, and a view along it. */
-  share(tab) {
-    if (this.full.has(tab)) return 1;
-    return this.widths.get(tab) ?? { third: 1 / 3, half: 1 / 2, twothirds: 2 / 3, full: 1 }[Services.prefs.getStringPref("zenith.shell.scroller-width", "")] ?? 1 / 2;
-  },
-
-  // The split's columns, left to right, each top to bottom.
-  cols(data) {
-    const root = data?.layoutTree, leaves = n => (n.tab ? [n.tab] : n.children.flatMap(leaves));
-    if (!root) return [];
-    if (root.tab) return [[root.tab]];
-    if (root.direction !== "row") return leaves(root).map(t => [t]);
-    return root.children.map(leaves).filter(c => c.length);
-  },
-
-  colOf(data, tab) {
-    return this.cols(data).find(c => c.includes(tab)) ?? [tab];
-  },
-
-  // The split as one row of its columns.
-  lay(data, cols = this.cols(data)) {
-    const shape = c => (c.length === 1 ? c[0] : ["column", c, c.map(() => 100 / c.length)]);
-    return this.build(data, ["row", cols.map(shape), cols.map(() => 100 / cols.length)]);
-  },
-
-  // Columns changed: the sidebar in their order (a strip), the split laid
-  // out as them, the view to `focus`.
-  relay(data, cols, focus) {
-    cols = cols.map(c => c.filter(t => data.tabs.includes(t))).filter(c => c.length);
-    const order = cols.flat();
-    if (data.zenithStrip) {
-      for (let i = 1; i < order.length; i++) {
-        if (order[i].previousElementSibling !== order[i - 1]) gBrowser.moveTabAfter(order[i], order[i - 1]);
+  /* The scroller: a tab's place ({ c: its column's id, w: the column's
+     width as a share of the view, h: its height in a stack, f: the width
+     before Alt+F }), kept with the session. */
+  place(tab) {
+    let p = this.places.get(tab);
+    if (!p) {
+      try {
+        p = JSON.parse(SessionStore.getCustomTabValue(tab, this.KEY) || "{}") || {};
+      } catch {
+        p = {};
       }
+      this.places.set(tab, p);
     }
-    this.lay(data, cols);
-    if (focus) this.arrange(focus);
+    return p;
   },
 
-  // A tile joins a column: its width is the column's.
-  join(tab, col) {
-    const w = this.widths.get(col[0]);
-    if (w === undefined) this.widths.delete(tab);
-    else this.widths.set(tab, w);
-    if (this.full.has(col[0])) this.full.add(tab);
-    else this.full.delete(tab);
+  setPlace(tab, change) {
+    const p = Object.assign(this.place(tab), change);
+    for (const k of Object.keys(p)) if (p[k] == null) delete p[k];
+    try {
+      if (Object.keys(p).length) SessionStore.setCustomTabValue(tab, this.KEY, JSON.stringify(p));
+      else SessionStore.deleteCustomTabValue(tab, this.KEY);
+    } catch {}
   },
 
-  // A tile leaves its column: a new column's width, its own height.
-  part(tab) {
-    this.widths.delete(tab);
-    this.full.delete(tab);
-    this.heights.delete(tab);
+  // The strip's columns, left to right, each top to bottom: tabs next to
+  // each other in the sidebar with the same column id share a column.
+  cols(tabs = this.members()) {
+    const out = [];
+    let last = null;
+    for (const t of tabs) {
+      const c = this.place(t).c;
+      if (c && last?.c === c) last.tabs.push(t);
+      else out.push((last = { c, tabs: [t] }));
+    }
+    return out.map(x => x.tabs);
   },
 
-  scroller(data) {
-    const tab = data?.tabs?.[0];
-    return !!tab && this.of(tab.getAttribute("zen-workspace-id") ?? this.space()) === "scroller";
+  colOf(tab) {
+    return this.cols().find(c => c.includes(tab)) ?? [tab];
   },
 
-  // The gap between Zen's tiles (each tile's right margin).
+  // The last tile of `tab`'s column (a new column goes after it).
+  last(tab) {
+    const col = this.colOf(tab);
+    return col[col.length - 1];
+  },
+
+  // These tabs as one column, stacked in this order, next to each other.
+  restack(col) {
+    col = col.filter(t => t?.isConnected);
+    if (!col.length) return;
+    const c = col.length > 1 ? (this.place(col[0]).c || `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`) : null;
+    const w = this.place(col[0]).w ?? null;
+    for (let i = 0; i < col.length; i++) {
+      this.setPlace(col[i], { c, w, h: col.length > 1 ? (this.place(col[i]).h ?? null) : null });
+      if (i && col[i].previousElementSibling !== col[i - 1]) gBrowser.moveTabAfter(col[i], col[i - 1]);
+    }
+  },
+
+  // A tile out of its column: a column of its own (its width kept).
+  alone(tab) {
+    this.setPlace(tab, { c: null, h: null });
+  },
+
+  // Tabs that would have been a split: columns side by side after the
+  // first, the last one you're on.
+  side(tabs) {
+    let after = this.last(tabs[0]);
+    for (const t of tabs.slice(1)) {
+      this.alone(t);
+      if (t !== after) gBrowser.moveTabAfter(t, after);
+      after = t;
+    }
+    gBrowser.selectedTab = tabs[tabs.length - 1];
+  },
+
+  share(tab) {
+    const p = this.place(tab);
+    if (p.f != null) return 1;
+    return p.w ?? { third: 1 / 3, half: 1 / 2, twothirds: 2 / 3, full: 1 }[Services.prefs.getStringPref(this.NEW_WIDTH, "")] ?? 1 / 2;
+  },
+
+  setShare(col, w) {
+    for (const t of col) this.setPlace(t, { w, f: null });
+  },
+
+  // The gap between columns: Zen's between a split's tiles.
   gap() {
-    const box = gBrowser.tabpanels.querySelector(":scope > .browserSidebarContainer[zen-split]");
-    return box ? parseFloat(getComputedStyle(box).marginRight) || 0 : 6;
+    const v = parseFloat(getComputedStyle(gBrowser.tabbox ?? document.getElementById("tabbrowser-tabbox")).getPropertyValue("--zen-split-column-gap"));
+    return Number.isFinite(v) ? v : 8;
   },
 
-  // Where each column is on the strip, in px: niri's widths, (view − gap)
-  // × share − gap, one gap between columns.
-  geometry(data) {
-    const W = gBrowser.tabpanels.clientWidth || 1, G = this.gap(), cols = this.cols(data), xs = [];
-    const ws = cols.map(c => Math.max(1, (W - G) * this.share(c[0]) - G));
+  // Where each column is on the strip, in px: a share of the view less the
+  // gaps (two halves and a gap fill it), one gap between columns.
+  geometry(cols = this.cols()) {
+    const panels = gBrowser.tabpanels, W = panels.clientWidth || 1, H = panels.clientHeight || 1, G = this.gap(), xs = [];
+    const ws = cols.map(c => Math.max(48, (W + G) * this.share(c[0]) - G));
+    // Too few columns to fill the view: those you haven't sized widen to
+    // fill it (Tiling and keys › Columns fill the view), a lone one whole.
+    const used = ws.reduce((a, b) => a + b, 0) + G * Math.max(0, ws.length - 1);
+    const auto = cols.map((c, i) => (this.place(c[0]).w == null && this.place(c[0]).f == null ? i : -1)).filter(i => i >= 0);
+    if (used < W - 1 && auto.length && Services.prefs.getBoolPref(this.FILL, true)) for (const i of auto) ws[i] += (W - used) / auto.length;
     let x = 0;
     for (const w of ws) {
       xs.push(x);
       x += w + G;
     }
-    return { W, G, cols, ws, xs };
+    return { W, H, G, cols, ws, xs, total: x - G };
   },
 
   // niri's view for column i (where the view's left edge is on the strip):
-  // fit (the column whole, a gap from the edge, the view moved as little as
-  // it can; kept if it's already whole), centred, or centred only when the
-  // column you came from wouldn't fit beside it (on-overflow).
+  // fit (the column whole, the view moved as little as it can; kept if it's
+  // already whole), centred, or centred only when the column you came from
+  // wouldn't fit beside it (on-overflow).
   view(g, i, prev, cur) {
-    const { W, G, ws, xs, cols } = g, x = xs[i], w = ws[i];
+    const { W, ws, xs, cols, G } = g, x = xs[i], w = ws[i];
     const fit = () => {
       if (W <= w) return x;
-      const pad = Math.min(Math.max((W - w) / 2, 0), G), l = x - pad, r = x + w + pad;
-      if (cur == null) return l;
-      if (cur <= l && r <= cur + W) return cur;
-      return Math.abs(cur - l) <= Math.abs(cur + W - r) ? l : r - W;
+      if (cur == null) return Math.max(0, Math.min(x, g.total - W));
+      if (cur <= x && x + w <= cur + W) return cur;
+      return Math.abs(cur - x) <= Math.abs(cur + W - (x + w)) ? x : x + w - W;
     };
-    const centred = () => (W <= w ? fit() : x - (W - w) / 2);
+    const centred = () => (W <= w ? x : x - (W - w) / 2);
     const mode = Services.prefs.getStringPref(this.FOCUS, "") || "view";
-    if (mode === "centre" || (cols.length <= 1 && Services.prefs.getBoolPref(this.LONE, false))) return centred();
+    if (cols.length === 1) return Services.prefs.getBoolPref(this.LONE, false) ? centred() : 0;
+    if (mode === "centre") return centred();
     if (mode === "overflow" && prev >= 0 && prev !== i) {
       const s = prev > i ? Math.min(i + 1, cols.length - 1) : Math.max(i - 1, 0);
-      const total = (xs[s] < x ? x - xs[s] + w : xs[s] - x + ws[s]) + G * 2;
-      return total <= W ? fit() : centred();
+      const both = (xs[s] < x ? x - xs[s] + w : xs[s] - x + ws[s]) + G;
+      return both <= W ? fit() : centred();
     }
     return fit();
   },
 
-  // Is `tab`'s column (any of it) on screen now?
-  inView(data, tab) {
-    const g = this.geometry(data), i = g.cols.findIndex(c => c.includes(tab)), v = data.zenithView;
-    return i >= 0 && v != null && g.xs[i] - v < g.W - 0.5 && g.xs[i] + g.ws[i] - v > 0.5;
-  },
-
-  // A scroller's tab (a strip's, or a split's in a scroller space).
+  // Is `tab` on the scroller's strip in this space?
   inStrip(tab) {
-    const data = tab && Tiler.data(tab);
-    return !!data && this.scroller(data);
+    return this.of() === "scroller" && this.members().includes(tab);
   },
 
-  // The nearest awake column's tile, right of `tab`'s first, then left; any
+  // The tiles drawn now (for the mouse).
+  shown() {
+    return [...gBrowser.tabpanels.querySelectorAll(":scope > .browserSidebarContainer[zenith-col]")]
+      .map(b => gBrowser.getTabForBrowser(b.querySelector("browser"))).filter(Boolean);
+  },
+
+  // The nearest awake column's tile, right of `tab`'s, then left; any
   // neighbour if none is awake (it wakes as you go to it).
   awake(tab, leaving = [tab]) {
-    const cols = this.cols(Tiler.data(tab)), ci = cols.findIndex(c => c.includes(tab));
+    const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab));
     const up = t => t && !leaving.includes(t) && !t.closing && t.linkedPanel && !t.hasAttribute("pending");
+    const col = cols[ci] ?? [];
+    const near = col.filter(up);
+    if (near.length) return this.tileOf(near);
     for (let d = 1; d < cols.length; d++) {
       for (const j of [ci + d, ci - d]) {
         const t = this.tileOf((cols[j] ?? []).filter(up));
@@ -729,193 +678,315 @@ const Layouts = {
   // niri's next tile after closing one: in a stack, the one below (above
   // at the bottom); a column you just opened, the one you came from; else
   // the column on its right, on its left at the end.
-  successor(tab, data = Tiler.data(tab)) {
-    const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab));
+  successor(tab, leaving = [tab]) {
+    const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab));
     if (ci < 0) return null;
-    const col = cols[ci], k = col.indexOf(tab), ok = t => t && t !== tab && !t.closing;
-    if (col.length > 1) return [col[k + 1], col[k - 1]].find(ok) ?? null;
-    if (this.back?.tab === tab && ci > 0 && cols[ci - 1].includes(this.back.from) && ok(this.back.from)) return this.tileOf(cols[ci - 1]);
-    return this.tileOf(cols[ci + 1]) ?? this.tileOf(cols[ci - 1]);
+    const ok = t => t && !leaving.includes(t) && !t.closing;
+    const col = cols[ci], k = col.indexOf(tab);
+    const stacked = [...col.slice(k + 1), ...col.slice(0, k).reverse()].find(ok);
+    if (stacked) return stacked;
+    if (this.back?.tab === tab && ok(this.back.from) && this.members().includes(this.back.from)) return this.back.from;
+    for (let d = 1; d < cols.length; d++) {
+      for (const j of [ci + d, ci - d]) {
+        const t = this.tileOf((cols[j] ?? []).filter(ok));
+        if (t) return t;
+      }
+    }
+    return null;
   },
 
-  // The view to `focus`'s column, as niri moves it.
-  arrange(focus) {
-    const data = Tiler.data(focus);
-    if (!data) return;
-    const g = this.geometry(data), i = g.cols.findIndex(c => c.includes(focus));
-    if (i < 0) return;
-    const prev = data.zenithActive?.isConnected ? g.cols.findIndex(c => c.includes(data.zenithActive)) : -1;
-    data.zenithView = this.view(g, i, prev, data.zenithView);
-    data.zenithActive = focus;
-    this.arranging = true;
-    try {
-      if (gBrowser.selectedTab !== focus) gBrowser.selectedTab = focus;
-      Tiler.S.applyGridLayout(data.layoutTree);
-    } finally {
-      this.arranging = false;
-    }
+  // Going to a tile (a key, the mouse): selecting it moves the view.
+  go(tab) {
+    if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
+    else this.paintSoon();
   },
 
-  // After Zen's layout: a scroller's columns where the strip puts them.
-  after(node) {
-    const data = Tiler.S?._data?.find(d => d.layoutTree === node);
-    if (!data) return;
-    const shown = data.tabs.includes(gBrowser.selectedTab), panels = gBrowser.tabpanels;
-    if (!this.scroller(data)) {
-      if (shown) panels.removeAttribute("zenith-scroller");
-      return;
-    }
-    if (shown) panels.setAttribute("zenith-scroller", "true");
-    // (A strip is the space's tabs, not a group of them: the sidebar shows
-    // no group header for it.)
-    const group = data.tabs[0]?.group;
-    if (group?.hasAttribute("split-view-group")) group.toggleAttribute("zenith-strip", !!data.zenithStrip);
-    const g = this.geometry(data), { W, G, cols, ws, xs } = g, H = panels.clientHeight || 1;
-    // (The window resized: the view kept on the column you're on.)
-    if (data.zenithW && data.zenithW !== W && data.zenithActive) {
-      const i = cols.findIndex(c => c.includes(data.zenithActive));
-      if (i >= 0) data.zenithView = this.view(g, i, -1, data.zenithView);
-    }
-    data.zenithW = W;
-    const v = data.zenithView ?? 0;
-    // The strip slides as one transform (drawn on the GPU, no layout while
-    // it moves); a column that moved slides from where it was (niri's).
-    if (shown) panels.style.setProperty("--zth-strip-x", `${(-v).toFixed(1)}px`);
-    const speed = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--zth-speed")) || 1;
-    const off = [], cards = [], wake = [];
-    cols.forEach((col, i) => {
-      const weights = col.map(t => this.heights.get(t) ?? 1), sum = weights.reduce((a, b) => a + b, 0);
-      let y = 0;
-      col.forEach((tab, k) => {
-        const h = (H * weights[k]) / sum, inset = `${y.toFixed(1)}px ${(W - xs[i] - ws[i] - G).toFixed(1)}px ${(H - y - h).toFixed(1)}px ${xs[i].toFixed(1)}px`;
-        const away = xs[i] - v >= W - 0.5 || xs[i] + ws[i] - v <= 0.5, asleep = !tab.linkedPanel || tab.hasAttribute("pending");
-        // A sleeping column in view: a card in its place (a click wakes it),
-        // and it wakes by itself unless you put it to sleep there.
-        if (asleep && !away && shown) cards.push([tab, inset]);
-        // (Only once the view is set: the strip is laid out before it is.)
-        if (asleep && !away && !this.slept.has(tab) && data.zenithView != null && !this.gathering) wake.push(tab);
-        if (away) this.slept.delete(tab);
-        const box = tab.linkedBrowser?.closest(".browserSidebarContainer");
-        if (!box) return void (y += h);
-        box.style.inset = inset;
-        const was = box.zenithAt, now = [xs[i], y];
-        box.zenithAt = now;
-        if (shown && was && (Math.abs(was[0] - now[0]) > 0.5 || Math.abs(was[1] - now[1]) > 0.5)) {
-          box.style.setProperty("transition", "none", "important");
-          box.style.setProperty("--zth-col-dx", `${(was[0] - now[0]).toFixed(1)}px`);
-          box.style.setProperty("--zth-col-dy", `${(was[1] - now[1]).toFixed(1)}px`);
-          getComputedStyle(box).transform; // (from there…)
-          box.style.removeProperty("transition");
-          box.style.setProperty("--zth-col-dx", "0px"); // (…to here)
-          box.style.setProperty("--zth-col-dy", "0px");
-        }
-        y += h;
-        // (One sliding out stays drawn until it's out.)
-        clearTimeout(box.zenithHide);
-        if (away && !box.hasAttribute("zenith-off-strip") && shown) box.zenithHide = setTimeout(() => box.setAttribute("zenith-off-strip", "true"), 260 * speed);
-        else box.toggleAttribute("zenith-off-strip", away);
-        off.push([tab, away]);
-      });
+  /* Drawing the strip: every column in view placed over the page area and
+     kept painted, the others as Firefox leaves background tabs; nothing of
+     it when the space isn't a scroller, or you're on a tab that isn't a
+     column (an essential, a pinned tab, a split). Idempotent: drawn from
+     the tabs as they are each time. */
+  paintSoon() {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      try {
+        this.paint();
+      } catch (e) {
+        console.error("[Zenith] scroller", e);
+        this.clear();
+      }
     });
-    if (shown) this.card(cards);
-    if (wake.length) this.wake(wake);
-    // (Peek, over a column, follows it: now, and once the strip has slid.)
-    if (shown) {
-      window.dispatchEvent(new CustomEvent("ZenithStrip"));
-      clearTimeout(this.slid);
-      this.slid = setTimeout(() => window.dispatchEvent(new CustomEvent("ZenithStrip")), 260 * speed);
-    }
-    // Columns out of sight: their pages asleep, as a background tab's (Zen
-    // wakes every tile of a split after laying it out, hence a moment later);
-    // one not restored yet stays unloaded until it comes into view.
-    if (shown) {
-      Promise.resolve().then(() => {
-        for (const [tab, away] of off) {
-          try {
-            if (this.unrestored.has(tab)) {
-              if (away) tab.setAttribute("pending", "true"); // (Zen took it off: the sidebar shows it unloaded)
-            }
-            // (Zen's zenModeActive keeps a split's tile awake whatever it's told.)
-            const br = tab.linkedBrowser;
-            if (!br || tab === gBrowser.selectedTab) continue;
-            br.zenModeActive = !away;
-            br.docShellIsActive = !away;
-          } catch {}
-        }
-      });
-    }
   },
 
-  // A moment after the strip settles (it's laid out again for each column it
-  // takes in): the columns waiting to be restored that are in view.
+  paint() {
+    const panels = gBrowser.tabpanels, sel = gBrowser.selectedTab;
+    const on = this.of() === "scroller" && !document.documentElement.hasAttribute("inDOMFullscreen") && this.members().includes(sel);
+    if (!on) return this.clear();
+    const g = this.geometry(), i = g.cols.findIndex(c => c.includes(sel)), space = this.space();
+    const was = this.views.get(space), moved = this.focused !== sel;
+    const prev = moved && this.focused?.isConnected ? g.cols.findIndex(c => c.includes(this.focused)) : -1;
+    let v = this.view(g, i, prev, was);
+    // (The strip fills the view when it's long enough: no empty space past
+    // its ends, unless the column you're on is kept in the middle.)
+    if (g.total >= g.W && (Services.prefs.getStringPref(this.FOCUS, "") || "view") !== "centre") v = Math.min(Math.max(v, 0), g.total - g.W);
+    this.views.set(space, v);
+    this.focused = sel;
+    const dv = was == null ? 0 : v - was;
+    const want = new Map(), cards = [], handles = [], wake = [];
+    g.cols.forEach((col, j) => {
+      const x = g.xs[j] - v, w = g.ws[j];
+      const inView = x < g.W - 0.5 && x + w > 0.5;
+      // (One sliding out stays drawn until it's out: in the view it leaves.)
+      const leaving = !inView && dv && x + dv < g.W - 0.5 && x + dv + w > 0.5;
+      if (!inView && !leaving) return;
+      const weights = col.map(t => (col.length > 1 ? this.place(t).h ?? 1 : 1)), sum = weights.reduce((a, b) => a + b, 0);
+      const room = g.H - g.G * (col.length - 1);
+      let y = 0;
+      col.forEach((t, k) => {
+        const r = { tab: t, x, y, w, h: Math.max(24, (room * weights[k]) / sum) };
+        y += r.h + g.G;
+        const asleep = t !== sel && (!t.linkedPanel || t.hasAttribute("pending"));
+        if (asleep && inView) {
+          cards.push(r);
+          if (!this.slept.has(t)) wake.push(t);
+          return;
+        }
+        const box = t.linkedBrowser?.closest(".browserSidebarContainer");
+        if (box) want.set(box, r);
+      });
+      if (inView && j < g.cols.length - 1 && x + w < g.W - 1) handles.push({ col, x: x + w, w: g.G });
+    });
+    panels.setAttribute("zenith-strip", "true");
+    for (const box of panels.querySelectorAll(":scope > .browserSidebarContainer[zenith-col]")) if (!want.has(box)) this.unmark(box);
+    for (const [box, r] of want) this.mark(box, r, dv);
+    this.lay(cards, handles, dv);
+    if (wake.length) this.wake(wake);
+    // (Drawn once more after a slide: the columns it left behind go.)
+    clearTimeout(this.after);
+    if (dv) this.after = setTimeout(() => this.paintSoon(), 300 * this.speed());
+    // (Peek, over a column, follows it.)
+    window.dispatchEvent(new CustomEvent("ZenithStrip"));
+  },
+
+  speed() {
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--zth-speed")) || 1;
+  },
+
+  // A column's tile shown where the strip has it; one coming into view
+  // slides in with the strip (from where it was before the view moved).
+  mark(box, r, dv) {
+    const fresh = !box.hasAttribute("zenith-col"), s = box.style;
+    if (fresh) {
+      box.setAttribute("zenith-col", "true");
+      s.setProperty("transition", "none", "important");
+      s.setProperty("--zc-x", `${(r.x + dv).toFixed(1)}px`);
+      s.setProperty("--zc-y", `${r.y.toFixed(1)}px`);
+      s.setProperty("--zc-w", `${r.w.toFixed(1)}px`);
+      s.setProperty("--zc-h", `${r.h.toFixed(1)}px`);
+      getComputedStyle(box).transform; // (from there…)
+      s.removeProperty("transition");
+    }
+    s.setProperty("--zc-x", `${r.x.toFixed(1)}px`); // (…to here)
+    s.setProperty("--zc-y", `${r.y.toFixed(1)}px`);
+    s.setProperty("--zc-w", `${r.w.toFixed(1)}px`);
+    s.setProperty("--zc-h", `${r.h.toFixed(1)}px`);
+    const b = r.tab.linkedBrowser;
+    try {
+      if (!b.zenModeActive) b.zenModeActive = true;
+      if (!b.docShellIsActive && !document.hidden) b.docShellIsActive = true;
+    } catch {}
+  },
+
+  unmark(box) {
+    box.removeAttribute("zenith-col");
+    for (const p of ["--zc-x", "--zc-y", "--zc-w", "--zc-h", "transition"]) box.style.removeProperty(p);
+    const tab = gBrowser.getTabForBrowser(box.querySelector("browser")), b = tab?.linkedBrowser;
+    if (!b || tab.splitView || tab.hasAttribute("zen-glance-tab")) return;
+    try {
+      b.zenModeActive = false;
+      if (tab !== gBrowser.selectedTab) b.docShellIsActive = false;
+    } catch {}
+  },
+
+  // Nothing of the strip left: the page area as Firefox has it.
+  clear() {
+    const panels = gBrowser.tabpanels;
+    panels.removeAttribute("zenith-strip");
+    for (const box of panels.querySelectorAll(":scope > .browserSidebarContainer[zenith-col]")) this.unmark(box);
+    this.lay([], []);
+    this.focused = null;
+  },
+
+  // Over the strip: a card for each sleeping column in view (a click goes
+  // to it, which wakes it) and a handle in each gap (drag: the width of the
+  // column on its left; a double click: back to a new column's width).
+  lay(cards, handles, dv = 0) {
+    if (!cards.length && !handles.length && !this.layer) return;
+    const panels = gBrowser.tabpanels;
+    if (!this.layer) {
+      this.layer = el("div", { id: "zenith-strip-layer" });
+      (document.getElementById("zen-main-app-wrapper") ?? document.body).append(this.layer);
+    }
+    const r = panels.getBoundingClientRect();
+    Object.assign(this.layer.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    this.layer.hidden = !cards.length && !handles.length;
+    const keep = new Set();
+    for (const c of cards) {
+      let node = this.cards.get(c.tab);
+      if (!node) {
+        node = el("div", { class: "zenith-asleep" });
+        node.append(el("img", { alt: "" }), el("span", { class: "zenith-asleep-title" }), el("span", { class: "zenith-asleep-note" }));
+        node.addEventListener("click", () => c.tab.isConnected && this.go(c.tab));
+        this.cards.set(c.tab, node);
+        node.style.setProperty("--zc-x", `${(c.x + dv).toFixed(1)}px`);
+      }
+      keep.add(node);
+      const img = node.firstChild, src = c.tab.getAttribute("image") || "";
+      if (img.getAttribute("src") !== src) src ? img.setAttribute("src", src) : img.removeAttribute("src");
+      node.children[1].textContent = c.tab.label;
+      node.children[2].textContent = this.slept.has(c.tab) ? "Asleep · a click wakes it" : "Waking…";
+      if (node.parentNode !== this.layer) this.layer.append(node);
+      getComputedStyle(node).transform;
+      for (const [k, val] of [["x", c.x], ["y", c.y], ["w", c.w], ["h", c.h]]) node.style.setProperty(`--zc-${k}`, `${val.toFixed(1)}px`);
+    }
+    for (const [tab, node] of this.cards) {
+      if (!keep.has(node)) {
+        node.remove();
+        this.cards.delete(tab);
+      }
+    }
+    this.handles ??= [];
+    while (this.handles.length > handles.length) this.handles.pop().remove();
+    handles.forEach((h, i) => {
+      let node = this.handles[i];
+      if (!node) {
+        node = el("div", { class: "zenith-strip-gap" });
+        node.addEventListener("pointerdown", e => this.gapDrag(e, node));
+        node.addEventListener("dblclick", () => {
+          this.setShare(node.zenithCol, null);
+          this.paintSoon();
+        });
+        this.handles.push(node);
+        this.layer.append(node);
+      }
+      node.zenithCol = h.col;
+      node.style.setProperty("--zc-x", `${h.x.toFixed(1)}px`);
+      node.style.setProperty("--zc-w", `${Math.max(h.w, 6).toFixed(1)}px`);
+    });
+  },
+
+  // Dragging a gap: the column on its left as wide as the pointer says.
+  gapDrag(e, node) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    node.setPointerCapture(e.pointerId);
+    const col = node.zenithCol, from = { share: this.share(col[0]), W: gBrowser.tabpanels.clientWidth + this.gap(), heights: [] }, x0 = e.clientX;
+    node.setAttribute("dragging", "true");
+    const move = ev => this.drag(col[0], from, ev.clientX - x0, 0);
+    const up = () => {
+      node.removeAttribute("dragging");
+      node.removeEventListener("pointermove", move);
+      node.removeEventListener("pointerup", up);
+      node.removeEventListener("lostpointercapture", up);
+    };
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", up);
+    node.addEventListener("lostpointercapture", up);
+  },
+
+  // Columns in view that are asleep: restored a moment after the strip
+  // settles (not while it slides past them), unless you put them to sleep.
   wake(tabs) {
     this.waiting = new Set([...(this.waiting ?? []), ...tabs]);
     clearTimeout(this.waking);
     this.waking = setTimeout(() => {
-      const data = Tiler.data(gBrowser.selectedTab), list = [...this.waiting];
+      const list = [...this.waiting], shown = new Set(this.visible());
       this.waiting = null;
       for (const tab of list) {
-        if (!tab.isConnected || tab.closing || this.slept.has(tab) || !data?.tabs.includes(tab) || !this.inView(data, tab)) continue;
-        this.unrestored.delete(tab);
+        if (!tab.isConnected || tab.closing || this.slept.has(tab) || !shown.has(tab)) continue;
         try {
-          if (!tab.linkedPanel) gBrowser._insertBrowser?.(tab);
+          // (As Zen wakes a split's tiles: the browser in, then SessionStore
+          // restores its page, history and scroll.)
+          (gBrowser.insertBrowser ?? gBrowser._insertBrowser)?.call(gBrowser, tab);
           gBrowser.tabContainer.dispatchEvent(new CustomEvent("TabSplitViewActivate", { detail: { tabs: [tab], zenith: true } }));
         } catch (e) {
           console.error("[Zenith] a column waking", e);
         }
       }
-      if (data && this.scroller(data)) Tiler.S.applyGridLayout(data.layoutTree);
-    }, 400);
+      this.paintSoon();
+    }, 350);
   },
 
-  // The cards of sleeping columns in view (and no others): its icon, title,
-  // and that it's asleep; a click goes to it, which wakes it.
-  card(list) {
-    const want = new Map(list);
-    for (const [tab, node] of this.cards) {
-      if (!want.has(tab)) {
-        node.remove();
-        this.cards.delete(tab);
+  // The tabs whose columns are in view now.
+  visible() {
+    if (this.of() !== "scroller" || !this.members().includes(gBrowser.selectedTab)) return [];
+    const g = this.geometry(), v = this.views.get(this.space()) ?? 0;
+    return g.cols.flatMap((c, j) => (g.xs[j] - v < g.W - 0.5 && g.xs[j] + g.ws[j] - v > 0.5 ? c : []));
+  },
+
+  /* The page you're on is never left hidden: after a change of tab or
+     layout, anything that would hide it (Zen's split view with no split,
+     the strip's marks with the strip off, monocle's with no split, what
+     0.18.6's strip left on a page) is taken off, and its page made active. */
+  guardSoon() {
+    clearTimeout(this.guarding);
+    this.guarding = setTimeout(() => this.guard(), 400);
+  },
+
+  guard() {
+    const sel = gBrowser.selectedTab, panels = gBrowser.tabpanels, box = sel?.linkedBrowser?.closest(".browserSidebarContainer");
+    if (!box || sel.closing || document.hidden) return [];
+    const fixes = [];
+    if (panels.getAttribute("zen-split-view") === "true" && !Tiler.data(sel) && !sel.hasAttribute("zen-glance-tab") && !window.gZenGlanceManager?.getTabOrGlanceParent?.(sel)?.splitView) {
+      try {
+        Tiler.S?.deactivateCurrentSplitView?.();
+      } catch {}
+      if (panels.getAttribute("zen-split-view") === "true") panels.removeAttribute("zen-split-view");
+      fixes.push("split view");
+    }
+    if (!panels.hasAttribute("zenith-strip") && panels.querySelector(":scope > [zenith-col]")) {
+      for (const b of panels.querySelectorAll(":scope > [zenith-col]")) this.unmark(b);
+      fixes.push("strip");
+    }
+    if (panels.hasAttribute("zenith-solo") && !Tiler.data(sel)) {
+      SplitSolo.off();
+      fixes.push("monocle");
+    }
+    for (const b of panels.children) {
+      if (b.hasAttribute("zenith-off-strip")) {
+        b.removeAttribute("zenith-off-strip");
+        fixes.push("0.18.6 strip");
+      }
+      if (!b.hasAttribute("zen-split") && !b.hasAttribute("zenith-col") && b.style.inset) {
+        b.style.removeProperty("inset");
+        fixes.push("inset");
       }
     }
-    for (const [tab, inset] of want) {
-      let node = this.cards.get(tab);
-      if (!node) {
-        node = el("div", { class: "zenith-asleep" });
-        node.append(el("img", { alt: "" }), el("span", { class: "zenith-asleep-title" }), el("span", { class: "zenith-asleep-note" }));
-        node.lastChild.textContent = "Asleep · a click wakes it";
-        node.addEventListener("click", () => tab.isConnected && this.arrange(tab));
-        this.cards.set(tab, node);
+    const b = sel.linkedBrowser;
+    try {
+      if (b && sel.linkedPanel && !b.docShellIsActive) {
+        b.docShellIsActive = true;
+        fixes.push("inactive");
       }
-      const img = node.firstChild, src = tab.getAttribute("image") || "";
-      if (img.getAttribute("src") !== src) src ? img.setAttribute("src", src) : img.removeAttribute("src");
-      node.children[1].textContent = tab.label;
-      node.style.inset = inset;
-      if (node.parentNode !== gBrowser.tabpanels) gBrowser.tabpanels.append(node);
+    } catch {}
+    if (fixes.length) {
+      console.warn(`[Zenith] the page you're on was hidden (${fixes.join(", ")}): shown again`);
+      Services.prefs.setIntPref("zenith.internal.page-guard", Services.prefs.getIntPref("zenith.internal.page-guard", 0) + 1);
     }
+    return fixes;
   },
 
   /* Tiler's hooks: a new tile, focus, moving, the layout's own action */
   insert(tab, anchor) {
     const how = this.of(), S = Tiler.S;
-    if (how === "scroller") {
-      let data = Tiler.data(anchor);
-      if (data && data.tabs.length >= S.MAX_TABS) return Tiler.full(), true;
-      if (Tiler.data(tab)) S.removeTabFromGroup(tab, undefined, { changeTab: false });
-      this.gathering = true; // (the strip takes it in here, beside the anchor)
-      setTimeout(() => (this.gathering = false), 0);
-      data = Tiler.data(anchor);
-      const cols = data ? this.cols(data) : [[anchor]], view = data?.zenithView ?? null;
-      if (!data) S.splitTabs([anchor, tab], "vsep", 1);
-      else S.splitTabs([anchor, tab], undefined, -1, { activate: false });
-      data = Tiler.data(anchor);
-      if (!data) return false;
+    if (how === "scroller" && this.member(anchor)) {
       // niri: a new column right of the one you're on, and you on it.
-      cols.splice(cols.findIndex(c => c.includes(anchor)) + 1, 0, [tab]);
-      if (this.strip()) data.zenithStrip = true;
-      this.fresh.delete(tab);
-      this.relay(data, cols, tab);
-      this.back = { tab, from: anchor, view };
+      this.alone(tab);
+      const after = this.last(anchor);
+      if (after !== tab) gBrowser.moveTabAfter(tab, after);
+      this.back = { tab, from: anchor, view: this.views.get(this.space()) };
+      this.go(tab);
       return true;
     }
     if (how === "master") {
@@ -939,13 +1010,11 @@ const Layouts = {
   // past the strip's ends (niri's). Monocle: the tile before or after.
   focus(dir) {
     const how = this.of(), tab = gBrowser.selectedTab;
-    if (how === "scroller") {
-      const data = Tiler.data(tab);
-      if (!data) return false;
-      const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci] ?? [tab];
+    if (how === "scroller" && this.member(tab)) {
+      const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci] ?? [tab];
       const to = dir === "left" || dir === "right" ? this.tileOf(cols[ci + (dir === "left" ? -1 : 1)]) : col[col.indexOf(tab) + (dir === "up" ? -1 : 1)];
-      if (to) this.arrange(to);
-      return !!to || this.strip();
+      if (to) this.go(to);
+      return true;
     }
     if (how === "monocle") {
       const data = Tiler.data(tab);
@@ -958,24 +1027,26 @@ const Layouts = {
     return false;
   },
 
+  // A column's tiles moved to before (or after) another tab, in order.
+  shift(col, ref, before) {
+    if (before) for (const t of col) gBrowser.moveTabBefore(t, ref);
+    else for (const t of [...col].reverse()) gBrowser.moveTabAfter(t, ref);
+  },
+
   // Scroller: Alt+Shift+H and L move the column, J and K the tile in its
   // column (niri's move-column and move-window).
   move(dir) {
-    if (this.of() !== "scroller") return false;
-    const tab = gBrowser.selectedTab, data = Tiler.data(tab);
-    if (!data) return false;
-    const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci];
-    if (dir === "left" || dir === "right") {
-      const j = ci + (dir === "left" ? -1 : 1);
-      if (j < 0 || j >= cols.length) return true;
-      [cols[ci], cols[j]] = [cols[j], cols[ci]];
-    } else {
+    const tab = gBrowser.selectedTab;
+    if (this.of() !== "scroller" || !this.member(tab)) return false;
+    const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci];
+    if (dir === "left" && ci > 0) this.shift(col, cols[ci - 1][0], true);
+    else if (dir === "right" && ci < cols.length - 1) this.shift(col, cols[ci + 1].at(-1), false);
+    else if (dir === "up" || dir === "down") {
       const k = col.indexOf(tab), j = k + (dir === "up" ? -1 : 1);
-      if (j < 0 || j >= col.length) return true;
-      [col[k], col[j]] = [col[j], col[k]];
+      if (j >= 0 && j < col.length) dir === "up" ? gBrowser.moveTabBefore(tab, col[j]) : gBrowser.moveTabAfter(tab, col[j]);
     }
     this.back = null;
-    this.relay(data, cols, tab);
+    this.paintSoon();
     return true;
   },
 
@@ -983,117 +1054,119 @@ const Layouts = {
   // one tile joins the column beside it (at its bottom); a stacked tile
   // leaves its column for a column of its own on that side.
   consumeOrExpel(dir) {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return hint("Scroller: Alt+[ and Alt+] take a tile into the column beside it, or out of its own");
-    const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci];
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return hint("Scroller: Alt+[ and Alt+] take a tile into the column beside it, or out of its own");
+    const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci];
     if (col.length === 1) {
       const target = cols[ci + (dir === "left" ? -1 : 1)];
       if (!target) return;
-      target.push(tab);
-      this.join(tab, target);
-      cols.splice(ci, 1);
+      this.restack([...target, tab]);
     } else {
-      col.splice(col.indexOf(tab), 1);
-      cols.splice(dir === "left" ? ci : ci + 1, 0, [tab]);
-      this.part(tab);
+      this.alone(tab);
+      this.shift([tab], dir === "left" ? col[0] : col.at(-1), dir === "left");
+      this.restack(col.filter(t => t !== tab));
     }
     this.back = null;
-    this.relay(data, cols, tab);
+    this.paintSoon();
   },
 
   // niri's consume-into-column (Alt+,): the next column's top tile joins
   // this column; expel-from-column (Alt+.): its bottom tile leaves for a
   // column of its own, right of it. You stay on your tile.
   consume() {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return hint("Scroller: Alt+, takes the next column's top tile into this one");
-    const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab)), next = cols[ci + 1];
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return hint("Scroller: Alt+, takes the next column's top tile into this one");
+    const cols = this.cols(), ci = cols.findIndex(c => c.includes(tab)), next = cols[ci + 1];
     if (!next) return;
-    const t = next.shift();
-    cols[ci].push(t);
-    this.join(t, cols[ci]);
-    this.relay(data, cols.filter(c => c.length), tab);
+    this.restack([...cols[ci], next[0]]);
+    if (next.length > 1) this.restack(next.slice(1));
+    this.paintSoon();
   },
 
   expel() {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return hint("Scroller: Alt+. makes a column's bottom tile a column of its own");
-    const cols = this.cols(data), ci = cols.findIndex(c => c.includes(tab)), col = cols[ci];
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return hint("Scroller: Alt+. makes a column's bottom tile a column of its own");
+    const col = this.colOf(tab);
     if (col.length < 2) return;
-    const t = col.pop();
-    this.part(t);
-    cols.splice(ci + 1, 0, [t]);
-    this.relay(data, cols, tab);
+    const t = col.at(-1);
+    this.alone(t);
+    this.restack(col.slice(0, -1));
+    this.paintSoon();
   },
 
   // Alt+drag in the scroller (niri's interactive move): onto a column's
   // left or right edge, a column of its own there; its top or bottom, into
   // that column above or below the tile; its middle, the two swap places.
-  place(tab, target, side) {
-    const data = Tiler.data(tab);
-    if (!data || data !== Tiler.data(target) || tab === target) return;
-    let cols = this.cols(data);
+  drop(tab, target, side) {
+    if (!this.inStrip(tab) || !this.inStrip(target) || tab === target) return;
+    const col = this.colOf(tab), tcol = this.colOf(target);
     if (side === "swap") {
-      cols = cols.map(c => c.map(t => (t === tab ? target : t === target ? tab : t)));
-      const a = this.widths.get(tab), b = this.widths.get(target);
-      a === undefined ? this.widths.delete(target) : this.widths.set(target, a);
-      b === undefined ? this.widths.delete(tab) : this.widths.set(tab, b);
-    } else {
-      cols = cols.map(c => c.filter(t => t !== tab)).filter(c => c.length);
-      const ci = cols.findIndex(c => c.includes(target));
-      if (side === "left" || side === "right") {
-        cols.splice(side === "left" ? ci : ci + 1, 0, [tab]);
-        this.part(tab);
-      } else {
-        const col = cols[ci];
-        col.splice(col.indexOf(target) + (side === "bottom" ? 1 : 0), 0, tab);
-        this.join(tab, col.filter(t => t !== tab));
+      const a = { ...this.place(tab) }, b = { ...this.place(target) }, tabs = gBrowser.visibleTabs, after = tabs[tabs.indexOf(tab) + 1];
+      this.setPlace(tab, { c: b.c ?? null, w: b.w ?? null, h: b.h ?? null, f: b.f ?? null });
+      this.setPlace(target, { c: a.c ?? null, w: a.w ?? null, h: a.h ?? null, f: a.f ?? null });
+      if (after === target) gBrowser.moveTabBefore(target, tab);
+      else {
+        gBrowser.moveTabBefore(tab, target);
+        if (after) gBrowser.moveTabBefore(target, after);
+        else gBrowser.moveTabAfter(target, tabs.at(-1));
       }
+    } else if (side === "left" || side === "right") {
+      this.alone(tab);
+      this.shift([tab], side === "left" ? tcol[0] : tcol.at(-1), side === "left");
+      if (col.length > 1) this.restack(col.filter(t => t !== tab));
+    } else {
+      const list = tcol.filter(t => t !== tab), at = list.indexOf(target) + (side === "bottom" ? 1 : 0);
+      list.splice(at, 0, tab);
+      if (col.length > 1 && col !== tcol) this.restack(col.filter(t => t !== tab));
+      this.setPlace(tab, { w: this.place(list[0]).w ?? null });
+      if (list[0] === tab) gBrowser.moveTabBefore(tab, tcol[0]);
+      this.restack(list);
     }
     this.back = null;
-    this.relay(data, cols, tab);
+    this.go(tab);
+    this.paintSoon();
   },
 
-  // Alt+right-drag in the scroller (niri's interactive resize): the
-  // column's width follows the pointer sideways; a stacked tile's height up
-  // and down (from where the drag began, in `from`).
-  drag(tab, from, dx, dy, box) {
-    const data = Tiler.data(tab);
-    if (!data) return;
-    const col = this.colOf(data, tab);
+  // A column's width from a drag (Alt+right-drag, a gap): `from` is where
+  // it began (its share, the view's width); up and down, a stacked tile's
+  // height.
+  drag(tab, from, dx, dy) {
+    const col = this.colOf(tab);
     const p = Math.min(1, Math.max(0.1, from.share + dx / Math.max(1, from.W)));
-    for (const t of col) {
-      this.full.delete(t);
-      this.widths.set(t, p);
-    }
+    this.setShare(col, p);
     if (col.length > 1 && dy) {
       const H = gBrowser.tabpanels.clientHeight || 1, base = new Map(from.heights), w = t => base.get(t) ?? 1;
       const sum = col.reduce((a, t) => a + w(t), 0), rest = sum - w(tab);
       const n = Math.min(0.9, Math.max(0.1, w(tab) / sum + dy / H));
-      for (const t of col) if (t !== tab) this.heights.set(t, (w(t) / rest) * (1 - n));
-      this.heights.set(tab, n);
-    } else if (col.length > 1) for (const [t, h] of from.heights) h === undefined ? this.heights.delete(t) : this.heights.set(t, h);
-    this.arrange(tab);
+      for (const t of col) if (t !== tab) this.setPlace(t, { h: (w(t) / rest) * (1 - n) });
+      this.setPlace(tab, { h: n });
+    }
+    this.paintSoon();
+  },
+
+  // Where a drag starts from (the mouse's Alt+right-drag).
+  dragFrom(tab) {
+    return { share: this.share(tab), W: gBrowser.tabpanels.clientWidth + this.gap(), heights: this.colOf(tab).map(t => [t, this.place(t).h]) };
   },
 
   // niri's center-column (Alt+C).
   centre() {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return hint("Scroller: Alt+C puts the column you're on in the middle");
-    const g = this.geometry(data), i = g.cols.findIndex(c => c.includes(tab));
-    if (g.W > g.ws[i]) data.zenithView = g.xs[i] - (g.W - g.ws[i]) / 2;
-    Tiler.S.applyGridLayout(data.layoutTree);
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return hint("Scroller: Alt+C puts the column you're on in the middle");
+    const g = this.geometry(), i = g.cols.findIndex(c => c.includes(tab));
+    if (g.W > g.ws[i]) this.views.set(this.space(), g.xs[i] - (g.W - g.ws[i]) / 2);
+    this.paintSoon();
   },
 
   // niri's maximize-column (Alt+F in the scroller): the column takes the
-  // whole view (gaps kept), and back to its width.
+  // whole view, and back to its width.
   maximize() {
-    const tab = gBrowser.selectedTab, data = Tiler.data(tab);
-    if (!data) return false;
-    const col = this.colOf(data, tab), on = !this.full.has(tab);
-    for (const t of col) on ? this.full.add(t) : this.full.delete(t);
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return false;
+    const col = this.colOf(tab), on = this.place(tab).f == null;
+    for (const t of col) this.setPlace(t, { f: on ? (this.place(t).w ?? 0) : null });
     hint(on ? "Column: the whole view (Alt+F again: back)" : "Column: back to its width");
-    this.arrange(tab);
+    this.paintSoon();
     return true;
   },
 
@@ -1101,40 +1174,31 @@ const Layouts = {
   // view at a time, j and k a stacked tile's height (niri's
   // set-column-width and set-window-height ±10%).
   resize(dir) {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return false;
-    const col = this.colOf(data, tab);
-    if (dir === "left" || dir === "right") {
-      const p = Math.min(1, Math.max(0.1, this.share(tab) + (dir === "right" ? 0.1 : -0.1)));
-      for (const t of col) {
-        this.full.delete(t);
-        this.widths.set(t, p);
-      }
-    } else if (col.length > 1) {
-      const w = t => this.heights.get(t) ?? 1, sum = col.reduce((a, t) => a + w(t), 0), rest = sum - w(tab);
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return false;
+    const col = this.colOf(tab);
+    if (dir === "left" || dir === "right") this.setShare(col, Math.min(1, Math.max(0.1, this.share(tab) + (dir === "right" ? 0.1 : -0.1))));
+    else if (col.length > 1) {
+      const w = t => this.place(t).h ?? 1, sum = col.reduce((a, t) => a + w(t), 0), rest = sum - w(tab);
       const n = Math.min(0.9, Math.max(0.1, w(tab) / sum + (dir === "down" ? 0.1 : -0.1)));
-      for (const t of col) if (t !== tab) this.heights.set(t, (w(t) / rest) * (1 - n));
-      this.heights.set(tab, n);
+      for (const t of col) if (t !== tab) this.setPlace(t, { h: (w(t) / rest) * (1 - n) });
+      this.setPlace(tab, { h: n });
     }
-    this.arrange(tab);
+    this.paintSoon();
     return true;
   },
 
   // Resize mode's = in the scroller: the column back to a new column's
   // width, its tiles even.
   even() {
-    const tab = gBrowser.selectedTab, data = this.of() === "scroller" ? Tiler.data(tab) : null;
-    if (!data) return false;
-    for (const t of this.colOf(data, tab)) {
-      this.widths.delete(t);
-      this.full.delete(t);
-      this.heights.delete(t);
-    }
-    this.arrange(tab);
+    const tab = gBrowser.selectedTab;
+    if (!this.inStrip(tab)) return false;
+    for (const t of this.colOf(tab)) this.setPlace(t, { w: null, f: null, h: null });
+    this.paintSoon();
     return true;
   },
 
-  // Alt+Shift+Y: master, the tile you're on is the master; scroller, the
+  // Alt+M: master, the tile you're on is the master; scroller, the
   // column's next preset width (niri's switch-preset-column-width).
   action() {
     const how = this.of(), tab = gBrowser.selectedTab;
@@ -1144,33 +1208,13 @@ const Layouts = {
       data.zenithMaster = tab;
       return this.master(data);
     }
-    if (how === "scroller") {
-      const data = Tiler.data(tab);
-      if (!data) return hint("Scroller: a split's column gets its next width");
+    if (how === "scroller" && this.inStrip(tab)) {
       const now = this.share(tab), p = this.WIDTHS.find(w => w > now + 0.01) ?? this.WIDTHS[0];
-      for (const t of this.colOf(data, tab)) {
-        this.full.delete(t);
-        this.widths.set(t, p);
-      }
+      this.setShare(this.colOf(tab), p);
       hint(`Column: ${{ 33: "a third", 50: "half", 67: "two thirds" }[Math.round(p * 100)]} of the view`);
-      return this.arrange(tab);
+      return this.paintSoon();
     }
-    hint(`${this.NAMES[how]}: Alt+Shift+Y does nothing here (in master, the master; in scroller, a column's width)`);
-  },
-
-  closed(tab, next, view) {
-    const how = this.of();
-    if (how === "master") {
-      const data = Tiler.data(gBrowser.selectedTab);
-      if (data) this.master(data);
-    } else if (how === "scroller") {
-      const to = next?.isConnected && Tiler.data(next) ? next : Tiler.data(gBrowser.selectedTab) ? gBrowser.selectedTab : null;
-      const data = to && Tiler.data(to);
-      if (!data) return;
-      // (niri: back to the column you came from, the view as it was.)
-      if (view != null) data.zenithView = view;
-      this.relay(data, this.cols(data), to);
-    }
+    hint(`${this.NAMES[how]}: Alt+M does nothing here (in master, the master; in the scroller, a column's width)`);
   },
 };
 
@@ -1271,18 +1315,23 @@ const ShellMouse = {
     read();
   },
 
-  // The split's tab whose tile is under the pointer.
+  // The tab whose tile is under the pointer (a split's, or a scroller's column).
   tileAt(target) {
     const box = target?.closest?.(".browserSidebarContainer"), browser = box?.querySelector("browser");
     const tab = browser && gBrowser.getTabForBrowser(browser);
-    return tab && Tiler.data(tab) ? tab : null;
+    return tab && (Tiler.data(tab) || box.hasAttribute("zenith-col")) ? tab : null;
+  },
+
+  // The tiles a drag can land on: the split's, or the strip's in view.
+  tiles(p) {
+    return p.strip ? Layouts.shown() : p.data?.tabs ?? [];
   },
 
   down(e) {
     if (!this.on || !e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || (e.button !== 0 && e.button !== 2) || !ShellKeys.free()) return;
     const tab = this.tileAt(e.target);
     if (!tab) return;
-    this.press = { tab, data: Tiler.data(tab), button: e.button, x: e.clientX, y: e.clientY, box: Tiler.box(tab) };
+    this.press = { tab, data: Tiler.data(tab), strip: Layouts.inStrip(tab), button: e.button, x: e.clientX, y: e.clientY, box: Tiler.box(tab) };
     window.addEventListener("mousemove", this.onMove, true);
     window.addEventListener("mouseup", this.onUp, true);
   },
@@ -1320,8 +1369,8 @@ const ShellMouse = {
     };
     window.addEventListener("keydown", this.esc, true);
     // (The scroller: a column's own width, a stacked tile's own height.)
-    if (p.button === 2 && Layouts.inStrip(p.tab)) {
-      p.strip = { share: Layouts.share(p.tab), heights: Layouts.colOf(p.data, p.tab).map(t => [t, Layouts.heights.get(t)]), W: gBrowser.tabpanels.clientWidth - Layouts.gap() };
+    if (p.button === 2 && p.strip) {
+      p.from = Layouts.dragFrom(p.tab);
       return;
     }
     if (p.button === 2) {
@@ -1335,7 +1384,7 @@ const ShellMouse = {
   aiming() {
     const p = this.press, [x, y] = p.at;
     p.target = null;
-    for (const t of p.data.tabs) {
+    for (const t of this.tiles(p)) {
       const b = t !== p.tab && Tiler.box(t);
       if (!b || x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
       const fx = (x - b.left) / b.width, fy = (y - b.top) / b.height;
@@ -1356,7 +1405,7 @@ const ShellMouse = {
 
   resizing() {
     const p = this.press, [x, y] = p.at;
-    if (p.strip) return Layouts.drag(p.tab, p.strip, x - p.x, y - p.y, p.box);
+    if (p.strip) return Layouts.drag(p.tab, p.from, x - p.x, y - p.y);
     if (p.across) Tiler.shift(p.across, ((x - p.x) / p.across.px) * 100);
     if (p.updown) Tiler.shift(p.updown, ((y - p.y) / p.updown.px) * 100);
     if (p.across || p.updown) Tiler.S.applyGridLayout(p.data.layoutTree);
@@ -1373,7 +1422,7 @@ const ShellMouse = {
       if (p.button === 0) this.aiming();
       if (p.button === 0 && p.target) {
         try {
-          if (Layouts.inStrip(p.tab)) Layouts.place(p.tab, p.target.tab, p.target.side);
+          if (p.strip) Layouts.drop(p.tab, p.target.tab, p.target.side);
           else if (p.target.side === "swap") {
             SplitReorder.swap(p.tab, p.target.tab);
             gBrowser.selectedTab = p.tab;
@@ -1382,7 +1431,7 @@ const ShellMouse = {
           console.error("[Zenith] Shell: Alt+drag", err);
         }
       }
-      if (p.button === 2) Tiler.save();
+      if (p.button === 2 && !p.strip) Tiler.save();
       // (The right-click menu that follows a right-drag stays shut.)
       this.dragged = p.button === 2 ? performance.now() : 0;
     }
@@ -1391,7 +1440,7 @@ const ShellMouse = {
 
   end(cancel = false) {
     const p = this.press;
-    if (cancel && p?.going && p.strip) Layouts.drag(p.tab, p.strip, 0, 0, p.box);
+    if (cancel && p?.going && p.strip && p.from) Layouts.drag(p.tab, p.from, 0, 0);
     else if (cancel && p?.going && p.button === 2) {
       if (p.across) Tiler.shift(p.across, 0);
       if (p.updown) Tiler.shift(p.updown, 0);
@@ -1427,7 +1476,7 @@ const ShellMouse = {
     if (!this.wheelOn || !e.altKey || e.ctrlKey || e.metaKey || !ShellKeys.free()) return;
     // Alt with a sideways wheel (or Alt+Shift+wheel): along the scroller's strip.
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      if (Layouts.of() !== "scroller" || !Tiler.data()) return;
+      if (!Layouts.inStrip(gBrowser.selectedTab)) return;
       const now = performance.now(), d = e.deltaX || e.deltaY;
       if (now - (this.stripAt ?? 0) < 160 || !d) return;
       this.stripAt = now;
@@ -1451,7 +1500,7 @@ const ShellMouse = {
     clearTimeout(this.followTimer);
     if (!tab || tab === gBrowser.selectedTab || this.press) return;
     this.followTimer = setTimeout(() => {
-      if (tab.isConnected && Tiler.data(tab) && Tiler.data(tab) === Tiler.data()) gBrowser.selectedTab = tab;
+      if (tab.isConnected && ((Tiler.data(tab) && Tiler.data(tab) === Tiler.data()) || Layouts.shown().includes(tab))) gBrowser.selectedTab = tab;
     }, 150);
   },
 };
@@ -1487,7 +1536,15 @@ const LinkClicks = {
     const combos = this.read();
     Services.ppmm.sharedData.set("zenith-link-clicks", { combos, press: !!ShellMouse.on });
     Services.ppmm.sharedData.flush();
-    Bridge.apply("link-clicks", { "zen.glance.activation-method": Object.values(combos).some(v => v !== "nothing") ? "meta" : null });
+    // (Zen's own link keys, on a combo Zenith answers, set to nothing: Glance's
+    // to the Windows key, Zen 1.25's Alt+click split and Ctrl+Alt+click
+    // Little Zen to none, so one click never does two things.)
+    const used = combo => !!combos[combo] && combos[combo] !== "nothing";
+    Bridge.apply("link-clicks", {
+      "zen.glance.activation-method": Object.values(combos).some(v => v !== "nothing") ? "meta" : null,
+      "zen.splitView.link-activation-method": used("alt") ? "none" : null,
+      "zen.little-window.link-activation-method": used("ctrl-alt") ? "none" : null,
+    });
   },
 
   // 0.13's two settings (Peek's keys, the Shell's tile keys) become the
@@ -1576,7 +1633,7 @@ const ShellTabs = {
         // A scroller's column sleeps where it is, the strip as it was: you
         // go to the nearest awake column first. (Firefox's own unloading
         // treats a split as one: it would leave the whole strip.)
-        const list = [].concat(tabs ?? []), columns = list.filter(t => Layouts.inStrip(t));
+        const list = [].concat(tabs ?? []), columns = list.filter(t => Layouts.inStrip(t) && t.linkedPanel);
         if (columns.length) {
           ShellTabs.sleepColumns(columns);
           const others = list.filter(t => !columns.includes(t));
@@ -1610,9 +1667,9 @@ const ShellTabs = {
   sleepColumns(columns) {
     const sel = gBrowser.selectedTab;
     if (columns.includes(sel)) {
-      const to = Layouts.awake(sel, columns);
-      if (!to) return hint("The only awake column can't sleep");
-      Layouts.arrange(to);
+      const to = Layouts.awake(sel, columns) ?? this.next(sel, columns);
+      if (!to) return hint("It's the only tab here: there's nothing to show instead");
+      gBrowser.selectedTab = to;
     }
     for (const t of columns) {
       try {

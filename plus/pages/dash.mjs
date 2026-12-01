@@ -101,6 +101,9 @@ function calendar(box) {
 export function mediaCard(box, undo) {
   const c = card("", "zd-media");
   box.append(c);
+  // (The wheel over it: the next or previous thing playing, as over the
+  // bar's module.)
+  c.addEventListener("wheel", e => window.ZenithMedia?.wheel(e), { passive: true });
   // (The media hub's source, as the bar shows it: zenith-plus, MediaHub.)
   const find = () => window.ZenithMedia?.current?.tab ?? null;
   let ctrl = null;

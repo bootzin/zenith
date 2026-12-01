@@ -1,0 +1,230 @@
+<title>Zenith Review 0.18.7</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+  /* Layout: one column of releases, newest first; each item a row with
+     its check, how to reach it, a three-way verdict and a note. */
+  :root {
+    --bg: #f6f5f2;
+    --panel: #ffffff;
+    --ink: #22201c;
+    --dim: #6b665d;
+    --line: #e4e0d8;
+    --accent: #b8742a;
+    --good: #2f7d4f;
+    --bad: #b33a2e;
+    --skip: #8a8478;
+    --body: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1916; --panel: #23211d; --ink: #ece8e0; --dim: #a39d92; --line: #36332d;
+      --accent: #e0a35c; --good: #6cc08f; --bad: #ec7a6c; --skip: #9b958a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1916; --panel: #23211d; --ink: #ece8e0; --dim: #a39d92; --line: #36332d;
+    --accent: #e0a35c; --good: #6cc08f; --bad: #ec7a6c; --skip: #9b958a; color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px / 1.55 var(--body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 32px 64px;
+  }
+  main { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+  header { display: flex; flex-direction: column; gap: 8px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 600; text-wrap: balance; }
+  .lede { margin: 0; color: var(--dim); max-width: 65ch; }
+  .how b { color: var(--ink); font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+  .progress { font-variant-numeric: tabular-nums; font-weight: 500; }
+  .track { flex: 1; min-width: 160px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .track > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  button { font: inherit; cursor: pointer; }
+  .copy { padding: 8px 16px; border: none; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; }
+  .copy:focus-visible, .verdict button:focus-visible, textarea:focus-visible, .filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .filter { padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+  .copied { color: var(--good); font-size: 13px; }
+  section { display: flex; flex-direction: column; gap: 8px; }
+  section h2 { margin: 0; font-size: 17px; font-weight: 600; display: flex; gap: 12px; align-items: baseline; }
+  section h2 small { color: var(--dim); font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .note-head { margin: 0 0 4px; color: var(--dim); font-size: 13px; max-width: 70ch; }
+  ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  li:first-child { border-top: none; }
+  li[data-v="ok"] { box-shadow: inset 3px 0 var(--good); }
+  li[data-v="bad"] { box-shadow: inset 3px 0 var(--bad); }
+  li[data-v="skip"] { box-shadow: inset 3px 0 var(--skip); }
+  .what { margin: 0; font-weight: 500; min-width: 0; }
+  .how { margin: 0; grid-column: 1; color: var(--dim); font-size: 13.5px; min-width: 0; }
+  .flag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 4px; font-size: 11.5px; font-weight: 500; letter-spacing: .02em;
+    color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent); vertical-align: 1px; }
+  kbd { font: 12px var(--mono); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+  .verdict { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 4px; align-self: start; }
+  .verdict button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--dim); font-size: 13px; }
+  .verdict button[aria-pressed="true"][data-v="ok"] { background: var(--good); border-color: var(--good); color: #fff; }
+  .verdict button[aria-pressed="true"][data-v="bad"] { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .verdict button[aria-pressed="true"][data-v="skip"] { background: var(--skip); border-color: var(--skip); color: #fff; }
+  textarea { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: 14px / 1.45 var(--body); resize: vertical; }
+  textarea:placeholder-shown { min-height: 34px; height: 34px; }
+  @media (max-width: 640px) {
+    li { grid-template-columns: minmax(0, 1fr); }
+    .verdict { grid-column: 1; grid-row: auto; }
+  }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .track > i { transition: none; } }
+</style>
+
+<main>
+  <header>
+    <h1>Zenith 0.18.7: what to review</h1>
+    <p class="lede">What 0.18.7 changed, then everything you skipped before. Each line: <b>Do</b> what it says, <b>Expect</b> what should happen. Mark it, note what's off, copy the results into the chat. Your marks stay in this browser.</p>
+    <div class="bar">
+      <span class="progress" id="progress">0 of 0 reviewed</span>
+      <span class="track" aria-hidden="true"><i id="fill"></i></span>
+      <button class="copy" id="copy" type="button">Copy results</button>
+      <span class="copied" id="copied" hidden>Copied</span>
+    </div>
+  </header>
+  <div id="releases"></div>
+</main>
+
+<script>
+const NOT = "Not checked in Zen";
+const RELEASES = [
+  { v: "0.18.7", note: "Zen 1.25 (Little Zen and its keys), layouts rebuilt as a view over plain tabs (the scroller first), keys searchable with their conflicts, and your 0.18.6 notes.", items: [
+    ["Alt+L is Zenith's again", "<b>Do</b> press <kbd>Alt+L</kbd> on a page, in a split or the scroller. <b>Expect</b> you move right; Little Zen doesn't open. Little Zen is <kbd>Alt+Shift+Space</kbd> now, from any app.", "Zen 1.25"],
+    ["Little Zen with Zenith", "<b>Do</b> press <kbd>Alt+Shift+Space</kbd>, type an address. <b>Expect</b> Zen's small window: no bars, no strip; zoom pill and dark pages still work. Close it with <kbd>Ctrl+W</kbd>.", "Zen 1.25"],
+    ["A link in Little Zen", "<b>Do</b> Settings › Tiling and keys › Clicking a link with keys: set Ctrl+Shift+click to Little Zen; Ctrl+Shift+click a link. <b>Expect</b> it opens in Little Zen, and nothing else happens.", "Zen 1.25"],
+    ["One click, one thing", "<b>Do</b> <kbd>Alt</kbd>+click a link, then <kbd>Ctrl+Alt</kbd>+click one. <b>Expect</b> a Glance, then a Peek; never a split view or Little Zen as well.", "Zen 1.25"],
+    ["about:keyboard finds keys", "<b>Do</b> open about:keyboard, type <kbd>alt+l</kbd>, then <kbd>alt shift y</kbd>. <b>Expect</b> only the shortcuts on those keys; a name (new tab) still works."],
+    ["about:keyboard shows conflicts", "<b>Do</b> click Conflicts beside the search. <b>Expect</b> only shortcuts sharing keys, each saying what with. Today 3, all Zen's or Firefox's own (Ctrl+Shift+K, Ctrl+Shift+W, Alt+D = Zenith's launcher)."],
+    ["The layout before", "<b>Do</b> press <kbd>Alt+Y</kbd> twice, then <kbd>Alt+Shift+Y</kbd>. <b>Expect</b> the hint walks forward, then one back. The master and column widths moved to <kbd>Alt+M</kbd> (<kbd>Alt+W</kbd> stays the switcher)."],
+    ["Layout remembered", "<b>Do</b> pick Scroller with <kbd>Alt+Y</kbd>; open a new window (<kbd>Ctrl+N</kbd>), a private one (<kbd>Ctrl+Shift+P</kbd>), then restart. <b>Expect</b> Scroller in each. A space you set keeps its own; on a new profile, Dwindle until you pick."],
+    ["Pages never go blank", "<b>Do</b> make a split, then press <kbd>Alt+Y</kbd> eight times (every layout, twice). <b>Expect</b> the page you're on always shows; your split is back after the scroller."],
+    ["The scroller is only a view", "<b>Do</b> Alt+Y to Scroller in a space with 5+ tabs. <b>Expect</b> the sidebar doesn't change (no group, no blue dot); columns side by side; Ctrl+Tab, folders and pinning act as on plain tabs."],
+    ["One tab fills the view", "<b>Do</b> a space with one tab, then two, then three, in the scroller. <b>Expect</b> one: the whole view. Two: halves. Three: the strip scrolls. (Tiling and keys › Columns fill the view: off for niri's empty half.)"],
+    ["Column widths", "<b>Do</b> drag the thin gap between two columns; press <kbd>Alt+M</kbd>; press <kbd>Alt+F</kbd> twice. <b>Expect</b> the left column follows the drag (double-click the gap resets it); a third, half, two thirds; the whole view and back."],
+    ["Stacking with the mouse", "<b>Do</b> hold <kbd>Alt</kbd>, drag inside a page onto another column's top half; then onto its right edge. <b>Expect</b> a highlight shows where; it stacks into that column (one above the other); then becomes a column right of it."],
+    ["New and closed columns", "<b>Do</b> in the scroller, <kbd>Ctrl+T</kbd> and an address, then <kbd>Ctrl+W</kbd> at once. <b>Expect</b> a new column right of yours, the strip slides once; closing it brings back the column you were on, no shuffling."],
+    ["Sleeping columns", "<b>Do</b> right-click a column's tab › Unload (or <kbd>Alt+U</kbd>). <b>Expect</b> you land on the nearest awake column; the slept one shows a card until you go to it. A sleeping column you scroll onto loads."],
+    ["The sidebar beside the strip", "<b>Do</b> in the scroller, open and close the sidebar (<kbd>Ctrl+S</kbd>). <b>Expect</b> the column you're on stays in view; nothing blank, no big empty space."],
+    ["Ctrl+Tab", "<b>Do</b> in any layout (the scroller too), use a few tabs, then <kbd>Ctrl+Tab</kbd>. <b>Expect</b> tabs in the order you last used them; layouts never reorder it."],
+    ["A bar tab into a folder", "<b>Do</b> in the scroller, drag a tab in the bar onto a tab in a folder. <b>Expect</b> it joins the folder."],
+    ["Peek, then another tab", "<b>Do</b> <kbd>Ctrl+Alt</kbd>+click a link (Peek), go to another tab, come back. <b>Expect</b> the other tab is clear; the Peek is back on its own tab only."],
+    ["Glance, then another tab", "<b>Do</b> <kbd>Alt</kbd>+click a link (Glance), go to another tab, come back. <b>Expect</b> the other tab is clear; coming back shows the Glance again."],
+    ["Media: the wheel", "<b>Do</b> with two things playing, scroll over the bar's media module, then over its popup. <b>Expect</b> it switches between them; <kbd>Shift</kbd>+wheel skips a track."],
+    ["Liquid glass", "<b>Do</b> Alt+Shift+P › Theme › Glass edge › Liquid; hover and press bar modules and popup rows. <b>Expect</b> a faint sheen leaning toward the pointer, a brighter top edge, a small swell on press; no bright spot."],
+  ] },
+  { v: "Skipped before", note: "Everything you skipped in earlier rounds that still applies, rewritten so it says what to do.", items: [
+    ["New looks for the bar and tiles (0.18.6)", "<b>Do</b> Alt+Shift+P › Bars › Module colours: Each its own; The space you're on: Boxes; Split view › The tile you're on: Gradient. <b>Expect</b> modules in different colours; the space as an i3 box; a two-colour border round the tile you're on."],
+    ["Forced dark pages, recoloured (0.18.6)", "<b>Do</b> Settings › Pages and privacy › Pages set dark or light: Dark, Recolour; open a white site (wikipedia.org). <b>Expect</b> dark background, light text, pictures untouched. Invert: faster, rougher."],
+    ["Zen's notes (0.18.4)", "<b>Do</b> on a page press <kbd>Ctrl+Shift+C</kbd> (Zen copies the address). <b>Expect</b> Zen's note 'Copied current URL' top right, in Zenith's glass with an accent dot."],
+    ["Downloads: speed, pause, go on (0.18.4)", "<b>Do</b> download something big; hover the bar's downloads module; open its list. <b>Expect</b> speed and time left; Pause, then Go on, continues where it stopped."],
+    ["Downloads stay until you look (0.18.3)", "<b>Do</b> download something small; wait until it's done. <b>Expect</b> the downloads module keeps a tick until you open its list and close it."],
+    ["Progress bars ignore the easing (0.18.3)", "<b>Do</b> Alt+Shift+P › Motion › Easing: Bouncy; load a page; download a file. <b>Expect</b> the loading and download lines fill steadily, no bounce."],
+    ["Where a new tab opens (0.18.3)", "<b>Do</b> Settings › Tabs › Where a new tab opens: Just below the tab you're on; press <kbd>Ctrl+T</kbd>. <b>Expect</b> the new tab sits right under yours in the sidebar."],
+    ["The scroller and other spaces (0.18.3)", "<b>Do</b> in the scroller, send a column to another space (<kbd>Alt+Shift+2</kbd>); go there and back. <b>Expect</b> only that tab moves; both spaces' strips look as before."],
+    ["Opening Zen loads only what's in view (0.18.2)", "<b>Do</b> scroller with 6+ tabs; restart Zen. <b>Expect</b> only the columns on screen load; the others load as you reach them."],
+    ["Space around the bar is even (0.18.2)", "<b>Do</b> Alt+Shift+P › Bars › Space around the bar: Large. <b>Expect</b> the same gap above, below and beside the bar."],
+    ["A floating bar over the page (0.18.2)", "<b>Do</b> Bars › Look: Floating; How it shows: Over the page. <b>Expect</b> the bar floats over the page; the page runs under it to the window's edge."],
+    ["Floating bar off the bottom edge (0.18.2)", "<b>Do</b> a bottom bar, Look: Floating; maximise the window. <b>Expect</b> a gap under the bar, as at its sides."],
+    ["Window transparency steps (0.18.1)", "<b>Do</b> Alt+Shift+P › Theme › Window transparency: try Solid, Airy, Clear. <b>Expect</b> each step visibly more or less see-through."],
+    ["Frost (0.18.1)", "<b>Do</b> Alt+Shift+P › Theme › Frost: None, then Strong; open the sidebar and a popup. <b>Expect</b> what's behind them goes from sharp to heavily blurred."],
+    ["Corners reach everything (0.18.1)", "<b>Do</b> Alt+Shift+P › Theme › Corners: Square, then Round. <b>Expect</b> the page, bars, popups and tabs all change together."],
+    ["Every bar setting shows a value (0.18.1)", "<b>Do</b> Alt+Shift+P › Bars: open each setting. <b>Expect</b> every one shows what it's set to; none is blank."],
+    ["Pinning a column (0.18.1)", "<b>Do</b> in the scroller, right-click a column's tab › Pin. <b>Expect</b> only that tab is pinned and leaves the strip; the others stay."],
+    ["Splitting an essential (0.18.0)", "<b>Do</b> right-click an essential › Split with another tab. <b>Expect</b> a note says Zen can't split it without copying it; nothing breaks (Tiling and keys › Splitting an essential changes it)."],
+    ["Menu items: shown, in More, or off (0.18.0)", "<b>Do</b> Settings › Menus: set a tab menu item to In More; right-click a tab. <b>Expect</b> that item sits under More."],
+    ["A closed pane comes back (0.18.0)", "<b>Do</b> in a split, close a tile (<kbd>Ctrl+W</kbd>), then <kbd>Ctrl+Shift+T</kbd>. <b>Expect</b> the tab comes back into the split, where it was."],
+    ["Floating and Bare bars (0.16.4)", "<b>Do</b> Alt+Shift+P › Bars › Look: Floating, then Bare. <b>Expect</b> Floating: a rounded bar off the edges. Bare: no background, modules on the window."],
+  ] },
+];
+
+const KEY = "zenith-review-0187";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
+const host = document.getElementById("releases");
+const LABELS = [["ok", "Works"], ["bad", "Doesn't"], ["skip", "Skip"]];
+let total = 0;
+for (const r of RELEASES) {
+  const sec = document.createElement("section");
+  const h = document.createElement("h2");
+  h.textContent = r.v;
+  const count = document.createElement("small");
+  h.append(count);
+  sec.append(h);
+  if (r.note) { const p = document.createElement("p"); p.className = "note-head"; p.textContent = r.note; sec.append(p); }
+  const ol = document.createElement("ol");
+  r.items.forEach(([what, how, flag], i) => {
+    total++;
+    const id = `${r.v}-${i}`, s = (state[id] ??= { v: "", note: "" });
+    const li = document.createElement("li");
+    li.dataset.v = s.v;
+    li.dataset.id = id;
+    const w = document.createElement("p"); w.className = "what"; w.textContent = what;
+    if (flag) { const f = document.createElement("span"); f.className = "flag"; f.textContent = flag; w.append(f); }
+    const hw = document.createElement("p"); hw.className = "how"; hw.innerHTML = how;
+    const v = document.createElement("div"); v.className = "verdict"; v.setAttribute("role", "group"); v.setAttribute("aria-label", `Verdict: ${what}`);
+    for (const [val, label] of LABELS) {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.v = val; b.textContent = label; b.setAttribute("aria-pressed", String(s.v === val));
+      b.addEventListener("click", () => {
+        s.v = s.v === val ? "" : val;
+        li.dataset.v = s.v;
+        for (const x of v.children) x.setAttribute("aria-pressed", String(s.v === x.dataset.v));
+        save(); tally();
+      });
+      v.append(b);
+    }
+    const t = document.createElement("textarea");
+    t.id = `note-${id}`; t.placeholder = "Note (what you saw, what's off)"; t.value = s.note; t.rows = 1;
+    t.setAttribute("aria-label", `Note: ${what}`);
+    t.addEventListener("input", () => { s.note = t.value; save(); });
+    li.append(w, v, hw, t);
+    ol.append(li);
+  });
+  sec.append(ol);
+  sec.count = count;
+  sec.release = r;
+  host.append(sec);
+}
+
+function tally() {
+  let done = 0;
+  for (const sec of host.children) {
+    const r = sec.release, n = r.items.filter((_, i) => state[`${r.v}-${i}`]?.v).length;
+    done += n;
+    sec.count.textContent = `${n} of ${r.items.length}`;
+  }
+  document.getElementById("progress").textContent = `${done} of ${total} reviewed`;
+  document.getElementById("fill").style.width = `${(done / total) * 100}%`;
+}
+
+document.getElementById("copy").addEventListener("click", async () => {
+  const words = { ok: "works", bad: "DOESN'T WORK", skip: "skipped", "": "not reviewed" };
+  const lines = [];
+  for (const r of RELEASES) {
+    lines.push(`${r.v}`);
+    r.items.forEach(([what], i) => {
+      const s = state[`${r.v}-${i}`] ?? {};
+      lines.push(`  ${i + 1}. ${what}: ${words[s.v ?? ""]}${s.note ? ` (${s.note.trim()})` : ""}`);
+    });
+  }
+  const text = lines.join("\n"), done = document.getElementById("copied");
+  try { await navigator.clipboard.writeText(text); done.textContent = "Copied"; }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.width = "100%"; ta.rows = 10;
+    document.querySelector("header").append(ta); ta.select(); done.textContent = "Select the text below and copy it";
+  }
+  done.hidden = false; setTimeout(() => (done.hidden = true), 4000);
+});
+tally();
+</script>

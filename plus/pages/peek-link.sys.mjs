@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Clicking a link with keys (Tiling and keys › Mouse in Zenith's settings): each key
-// combo does one thing, Zen's Glance, Peek, a tile beside this one, or
-// nothing of Zenith's, and the window says which (zenith-plus.uc.mjs,
+// combo does one thing, Zen's Glance, Peek, a tile beside this one, Zen's
+// Little Zen, or nothing of Zenith's, and the window says which (zenith-plus.uc.mjs,
 // LinkClicks). This sees the click before Zen or Firefox: Firefox's
 // Ctrl+click would open a tab, and Zen's Glance only answers one or three
 // keys held. AltGr (the right Alt on layouts that have one) is Ctrl+Alt.
@@ -84,6 +84,15 @@ export class ZenithPeekLinkParent extends JSWindowActorParent {
     }
     if (msg.name === "tile") return void win?.ZenithShell?.tiler?.link(url, principal, this.browsingContext.top.embedderElement);
     if (msg.name === "glance") return void win?.gZenGlanceManager?.openGlance({ url, triggeringPrincipal: principal, ...(rect ?? {}) });
+    if (msg.name === "little") {
+      try {
+        ChromeUtils.importESModule("resource:///modules/zen/littlewindow/ZenLittleWindow.sys.mjs").ZenLittleWindow
+          .open({ openerWindow: win, url, triggeringPrincipal: principal ?? undefined });
+      } catch (e) {
+        console.error("[Zenith] a link in Little Zen", e); // (Zen before 1.25)
+      }
+      return;
+    }
     if (msg.name !== "peek") return;
     win?.ZenithPeek?.open?.(url, { x: x - win.mozInnerScreenX, y: y - win.mozInnerScreenY });
   }
