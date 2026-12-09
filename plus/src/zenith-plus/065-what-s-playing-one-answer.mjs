@@ -111,7 +111,10 @@ const MediaHub = {
   // The next source after the shown one, or the one before (the wheel over
   // the bar's media module or its popup).
   cycle(by = 1) {
-    const all = this.list(), i = all.findIndex(s => s.tab === this.current?.tab);
+    // (In the order the sources came: the list's own order changes as you
+    // pick, which made up and down walk different lists.)
+    const order = [...this.sources.keys()];
+    const all = this.list().sort((a, b) => order.indexOf(a.tab) - order.indexOf(b.tab)), i = all.findIndex(s => s.tab === this.current?.tab);
     if (all.length < 2) return;
     const tab = all[(i + by + all.length) % all.length].tab;
     this.chosen = { tab, at: Date.now() };

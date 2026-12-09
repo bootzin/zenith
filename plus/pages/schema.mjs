@@ -718,31 +718,27 @@ export const SCHEMA = {
  "zenith.bar.style": {
   "label": "Look",
   "type": "dropdown",
-  "desc": "Islands: each part a rounded pill on the window's background. Strip: one solid bar, flat. Minimal: text with bars between, as i3bar. Powerline: segments joined by arrows.",
+  "desc": "Islands: each group of modules a rounded card, nothing behind them (a background makes it a bar again). Floating: one rounded bar, 4px off the edges. Docked: one flat bar along the edge, each module underlined in its colour. Powerline: coloured segments with slanted ends. Text: no shapes, monospace, modules in [brackets], the space you're on a filled block. Changing the look keeps the spacing you changed yourself.",
   "options": [
    {
-    "label": "Islands (Hyprland and waybar)",
+    "label": "Islands (waybar)",
     "value": "islands"
    },
    {
-    "label": "Floating (a rounded bar off the edges)",
+    "label": "Floating (one rounded bar)",
     "value": "floating"
    },
    {
-    "label": "Bare (modules on the window, no bar)",
-    "value": "bare"
-   },
-   {
-    "label": "Strip (polybar)",
-    "value": "strip"
-   },
-   {
-    "label": "Minimal (i3bar)",
-    "value": "minimal"
+    "label": "Docked (polybar)",
+    "value": "docked"
    },
    {
     "label": "Powerline",
     "value": "powerline"
+   },
+   {
+    "label": "Text (dwm)",
+    "value": "text"
    }
   ],
   "default": "islands"
@@ -1392,6 +1388,10 @@ export const SCHEMA = {
     "value": "0"
    },
    {
+    "label": "2px",
+    "value": "2"
+   },
+   {
     "label": "4px",
     "value": "4"
    },
@@ -1572,7 +1572,7 @@ export const SCHEMA = {
     "value": "12"
    }
   ],
-  "default": "6",
+  "default": "4",
   "range": {
    "min": 0,
    "max": 24
@@ -2165,6 +2165,22 @@ export const SCHEMA = {
    }
   ],
   "default": "half"
+ },
+ "zenith.shell.scroller-widths": {
+  "label": "Alt+M's column widths",
+  "type": "dropdown",
+  "desc": "What Alt+M steps a column through in the scroller, from narrowest to widest and round again. The whole view is the same as Alt+F's, kept as a step.",
+  "options": [
+   {
+    "label": "A third, half, two thirds, the whole view",
+    "value": "full"
+   },
+   {
+    "label": "A third, half, two thirds (niri's)",
+    "value": "niri"
+   }
+  ],
+  "default": "full"
  },
  "zenith.shell.scroller-fill": {
   "label": "Columns fill the view",

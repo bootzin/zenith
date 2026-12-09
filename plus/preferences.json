@@ -1585,31 +1585,27 @@
     "property": "zenith.bar.style",
     "label": "The bar's look",
     "type": "dropdown",
-    "placeholder": "Default (Islands (Hyprland and waybar))",
+    "placeholder": "Default (Islands (waybar))",
     "options": [
       {
-        "label": "Islands (Hyprland and waybar)",
+        "label": "Islands (waybar)",
         "value": "islands"
       },
       {
-        "label": "Floating (a rounded bar off the edges)",
+        "label": "Floating (one rounded bar)",
         "value": "floating"
       },
       {
-        "label": "Bare (modules on the window, no bar)",
-        "value": "bare"
-      },
-      {
-        "label": "Strip (polybar)",
-        "value": "strip"
-      },
-      {
-        "label": "Minimal (i3bar)",
-        "value": "minimal"
+        "label": "Docked (polybar)",
+        "value": "docked"
       },
       {
         "label": "Powerline",
         "value": "powerline"
+      },
+      {
+        "label": "Text (dwm)",
+        "value": "text"
       }
     ],
     "usedBy": "zenith-plus",
@@ -1796,6 +1792,10 @@
       {
         "label": "None",
         "value": "0"
+      },
+      {
+        "label": "2px",
+        "value": "2"
       },
       {
         "label": "4px",
@@ -2067,7 +2067,7 @@
     "property": "zenith.bar.spacing",
     "label": "Space between modules",
     "type": "dropdown",
-    "placeholder": "Default (6px)",
+    "placeholder": "Default (4px)",
     "options": [
       {
         "label": "None",
@@ -4036,6 +4036,23 @@
     "label": "Columns too few to fill the view widen to fill it",
     "type": "checkbox",
     "defaultValue": true,
+    "usedBy": "zenith-plus"
+  },
+  {
+    "property": "zenith.shell.scroller-widths",
+    "label": "Alt+M's column widths",
+    "type": "dropdown",
+    "placeholder": "Default (A third, half, two thirds, the whole view)",
+    "options": [
+      {
+        "label": "A third, half, two thirds, the whole view",
+        "value": "full"
+      },
+      {
+        "label": "A third, half, two thirds (niri's)",
+        "value": "niri"
+      }
+    ],
     "usedBy": "zenith-plus"
   },
   {

@@ -12,7 +12,7 @@ const MoreMenus = {
   PLACES: "zenith.internal.menu-items", // { item id: "shown" | "more" | "off" }
   MENUS: {
     contentAreaContextMenu: [
-      "context-openlinkincurrent", "context-openlinkprivate", "context-openlinksmartwindow", "context-previewlink",
+      "context-openlinkincurrent", "context-openlinksmartwindow", "context-previewlink",
       "context-bookmarklink", "context-savelink", "context-stripOnShareLink", "context-sendlinktodevice",
       "context-media-playbackrate", "context-media-loop", "context-media-hidecontrols", "context-media-showcontrols",
       "context-viewvideo", "context-copyvideourl", "context-copyaudiourl", "context-video-saveimage",
@@ -33,6 +33,11 @@ const MoreMenus = {
     ],
   },
 
+  // Off unless you put them back: AI entries (Zenith has its own), and
+  // ones that are almost never used from a menu.
+  OFF: new Set(["context-openlinksmartwindow", "context-ask-chat", "context-create-aitab", "context_askChat", "context_askChatSummarize",
+                "context_createAITab", "context-media-eme-learnmore", "context-inspect-a11y", "context-setDesktopBackground"]),
+
   places() {
     try {
       return JSON.parse(Services.prefs.getStringPref(this.PLACES, "") || "{}");
@@ -41,9 +46,13 @@ const MoreMenus = {
     }
   },
 
-  // Where an item goes: yours, else More for the rare ones (with More on).
+  // Where an item goes: yours, else (with More on) off for the few above,
+  // More for the rare ones, shown for the rest.
   place(id, rare) {
-    return this.places()[id] ?? (rare && Services.prefs.getBoolPref(this.PREF, true) ? "more" : "shown");
+    const yours = this.places()[id];
+    if (yours) return yours;
+    if (!Services.prefs.getBoolPref(this.PREF, true)) return "shown";
+    return this.OFF.has(id) ? "off" : rare ? "more" : "shown";
   },
 
   // The rice picker's list: a menu's items, wherever they are now.

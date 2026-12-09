@@ -2,7 +2,7 @@
 // @name           Zenith Peek
 // @description    Zenith Plus: quick, disposable lookups in a floating Glance that leaves nothing behind.
 // @include        main
-// @version        0.18.7
+// @version        0.18.8
 // ==/UserScript==
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -466,14 +466,23 @@ const Peek = {
     if (this.open) await gZenGlanceManager.closeDetachedGlance({ skipPermitUnload: true });
     const userContextId = gBrowser.selectedTab.userContextId || 0;
     const point = origin ?? { x: window.innerWidth / 2, y: window.innerHeight * 0.2 };
-    const result = await gZenGlanceManager.openDetachedGlance({
-      url: target.url,
-      // Peeks load like a link from nowhere: no special privileges.
-      triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ userContextId }),
-      clientX: point.x,
-      clientY: point.y,
-      userContextId,
-    });
+    // (By key or a lookup: no animation, the page at once; from a link,
+    // Zen's, out of the link.)
+    this.instant = !origin;
+    instantPeek();
+    let result;
+    try {
+      result = await gZenGlanceManager.openDetachedGlance({
+        url: target.url,
+        // Peeks load like a link from nowhere: no special privileges.
+        triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({ userContextId }),
+        clientX: point.x,
+        clientY: point.y,
+        userContextId,
+      });
+    } finally {
+      this.instant = false;
+    }
     if (!result) return;
     const root = document.documentElement;
     root.setAttribute("zenith-peek-open", "true");
@@ -497,15 +506,11 @@ const Peek = {
     result.browser.focus();
   },
 
-  // A Peek belongs to the tab it was opened from, as Glance does: over that
-  // tab's page only (the bars, the sidebar and the other tiles stay as they
-  // are), out of sight while you're on another tab and back when you
-  // return; closed with its tab. (Zen's detached Glance covers the window.)
+  // A Peek belongs to the tab it was opened from: the bar marks that tab,
+  // and it closes with it. It covers the window, as Zen's detached Glance
+  // does (0.18.3 to 0.18.7 kept it over that tab's page only).
   attach({ browser, closed }) {
-    const owner = gBrowser.selectedTab, host = browser.closest("#zen-glance-detached");
-    if (!host) return;
-    host.setAttribute("zenith-tab", "true");
-    // (The bar marks the tab a Peek is open on.)
+    const owner = gBrowser.selectedTab;
     // (Its page's address, for the bar's mark to show that page's icon.)
     const mark = on => {
       if (on) owner.setAttribute("zenith-peek", browser.currentURI?.spec?.startsWith("http") ? browser.currentURI.spec : "true");
@@ -516,37 +521,11 @@ const Peek = {
     const loaded = () => owner.hasAttribute("zenith-peek") && mark(true);
     browser.addEventListener("pageshow", loaded, true);
     setTimeout(loaded, 1500);
-    const box = () => owner.linkedBrowser?.closest(".browserSidebarContainer");
-    const place = () => {
-      const away = owner !== gBrowser.selectedTab || !box();
-      host.toggleAttribute("zenith-away", away);
-      try {
-        browser.docShellIsActive = !away;
-      } catch {}
-      if (away) return;
-      const r = box().getBoundingClientRect();
-      for (const [k, v] of [["x", r.left], ["y", r.top], ["w", r.width], ["h", r.height]]) host.style.setProperty(`--zth-peek-${k}`, `${Math.round(v)}px`);
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    if (box()) ro.observe(box());
-    const select = () => {
-      place();
-      if (owner === gBrowser.selectedTab) browser.focus();
-    };
     const gone = e => e.target === owner && gZenGlanceManager.closeDetachedGlance({ skipPermitUnload: true });
-    gBrowser.tabContainer.addEventListener("TabSelect", select);
     gBrowser.tabContainer.addEventListener("TabClose", gone);
-    window.addEventListener("resize", place);
-    // (A scroller's strip slides with no resize: it says when it moved.)
-    window.addEventListener("ZenithStrip", place);
     closed.then(() => {
       if (owner.isConnected) mark(false);
-      ro.disconnect();
-      gBrowser.tabContainer.removeEventListener("TabSelect", select);
       gBrowser.tabContainer.removeEventListener("TabClose", gone);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("ZenithStrip", place);
     });
   },
 
@@ -1472,6 +1451,18 @@ function migrateWeatherPlace() {
   if (!old) return;
   if (!WebCards.recentPlaces().length) Services.prefs.setStringPref(WebCards.RECENT_PREF, JSON.stringify([old]));
   Services.prefs.clearUserPref("zenith.internal.weather-place");
+}
+
+// Zen animates a Glance out of where it came from; a Peek opened by key
+// has nowhere it came from: shown at once (Zen's animation only for it).
+function instantPeek() {
+  const U = window.gZenUIManager;
+  if (!U?.elementAnimate || U.zenithPeekAnimate) return;
+  const orig = (U.zenithPeekAnimate = U.elementAnimate);
+  U.elementAnimate = function (el, ...rest) {
+    if (Peek.instant && el?.closest?.("#zen-glance-detached")) return Promise.resolve();
+    return orig.call(this, el, ...rest);
+  };
 }
 
 // For the switcher (zenith-switcher.uc.mjs): its ":set", ":timer", ":pomo"

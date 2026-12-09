@@ -29,7 +29,7 @@ export const TRANSPARENCY = { solid: "100", dense: "92", balanced: "82", airy: "
 // Theme › Corners, as a floating bar's corners and the modules'.
 const CORNERS = { square: { bar: "0", modules: "0" }, soft: { bar: "12", modules: "8" }, round: { bar: "18", modules: "999" } };
 // The looks that join their modules edge to edge: these don't apply to them.
-const JOINED = { strip: ["module-corners", "spacing"], minimal: ["module-corners", "spacing"], powerline: ["module-corners", "spacing", "separators"] };
+const JOINED = { docked: ["module-corners", "spacing"], text: ["module-corners", "spacing", "separators"], powerline: ["module-corners", "spacing", "separators"] };
 // The bar fonts before 0.18.2 (Monospace, the browser's): now a font's name.
 const OLD_FONTS = /^(mono\w*|system)$/;
 // What a theme holds: looks only (never layout, keys or behaviour).
@@ -155,21 +155,26 @@ export const Bars = {
 
   // How a look is drawn with Theme › Corners and Window transparency.
   shape(look, corners = value("zenith.core.corners"), glass = value("zenith.core.window-transparency")) {
-    const c = CORNERS[corners] ?? CORNERS.soft, pills = ["islands", "floating", "bare"].includes(look);
+    // (Every space a look sets is 0, 2 or 4px.)
+    const c = CORNERS[corners] ?? CORNERS.soft, pills = look === "islands" || look === "floating";
     return {
-      margin: look === "floating" || look === "bare" ? "8" : "0",
+      margin: pills ? "4" : "0",
       corners: look === "floating" ? c.bar : "0",
-      opacity: look === "bare" ? "0" : TRANSPARENCY[glass] ?? TRANSPARENCY.airy,
+      // (Islands: nothing behind them, each island a card on the window.)
+      opacity: look === "islands" ? "0" : TRANSPARENCY[glass] ?? TRANSPARENCY.airy,
       "module-corners": pills ? c.modules : "0",
-      spacing: pills ? "6" : "0",
-      separators: look === "minimal" ? "line" : "off",
+      spacing: pills ? "4" : "0",
+      separators: "off",
     };
   },
 
-  // A look for one bar or all of them, with the shape it's drawn in.
+  // A look for one bar or all of them, with the shape it's drawn in: what
+  // the old look decided follows the new one; what you changed stays.
   chooseLook(scope, look) {
+    const now = k => (scope === "all" ? value(`zenith.bar.${k}`) : this.value(scope, k));
+    const old = this.shape(now("style")), mine = Object.fromEntries(SHAPE_KEYS.map(k => [k, now(k)]));
     this.set(scope, "style", look);
-    for (const [k, v] of Object.entries(this.shape(look))) this.set(scope, k, v);
+    for (const [k, v] of Object.entries(this.shape(look))) if (mine[k] == null || mine[k] === old[k]) this.set(scope, k, v);
   },
 
   // Theme › Corners or Window transparency chosen: these keys of every bar

@@ -4,7 +4,7 @@
 // @include        main
 // @include        about:preferences*
 // @include        about:settings*
-// @version        0.18.7
+// @version        0.18.8
 // ==/UserScript==
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -1267,32 +1267,28 @@ const SCHEMA = [
       "label": "Look",
       "type": "dropdown",
       "extra": false,
-      "desc": "Islands: each part a rounded pill on the window's background. Strip: one solid bar, flat. Minimal: text with bars between, as i3bar. Powerline: segments joined by arrows.",
+      "desc": "Islands: each group of modules a rounded card, nothing behind them (a background makes it a bar again). Floating: one rounded bar, 4px off the edges. Docked: one flat bar along the edge, each module underlined in its colour. Powerline: coloured segments with slanted ends. Text: no shapes, monospace, modules in [brackets], the space you're on a filled block. Changing the look keeps the spacing you changed yourself.",
       "host": "Zenith Plus",
       "options": [
        {
-        "label": "Islands (Hyprland and waybar)",
+        "label": "Islands (waybar)",
         "value": "islands"
        },
        {
-        "label": "Floating (a rounded bar off the edges)",
+        "label": "Floating (one rounded bar)",
         "value": "floating"
        },
        {
-        "label": "Bare (modules on the window, no bar)",
-        "value": "bare"
-       },
-       {
-        "label": "Strip (polybar)",
-        "value": "strip"
-       },
-       {
-        "label": "Minimal (i3bar)",
-        "value": "minimal"
+        "label": "Docked (polybar)",
+        "value": "docked"
        },
        {
         "label": "Powerline",
         "value": "powerline"
+       },
+       {
+        "label": "Text (dwm)",
+        "value": "text"
        }
       ],
       "default": "islands",
@@ -2963,6 +2959,10 @@ const SCHEMA = [
         "value": "0"
        },
        {
+        "label": "2px",
+        "value": "2"
+       },
+       {
         "label": "4px",
         "value": "4"
        },
@@ -3328,7 +3328,7 @@ const SCHEMA = [
         "value": "12"
        }
       ],
-      "default": "6",
+      "default": "4",
       "range": {
        "min": 0,
        "max": 24
@@ -4426,6 +4426,25 @@ const SCHEMA = [
        }
       ],
       "default": "half"
+     },
+     {
+      "property": "zenith.shell.scroller-widths",
+      "label": "Alt+M's column widths",
+      "type": "dropdown",
+      "extra": false,
+      "desc": "What Alt+M steps a column through in the scroller, from narrowest to widest and round again. The whole view is the same as Alt+F's, kept as a step.",
+      "host": "Zenith Plus",
+      "options": [
+       {
+        "label": "A third, half, two thirds, the whole view",
+        "value": "full"
+       },
+       {
+        "label": "A third, half, two thirds (niri's)",
+        "value": "niri"
+       }
+      ],
+      "default": "full"
      },
      {
       "property": "zenith.shell.scroller-fill",
@@ -8006,7 +8025,7 @@ function el(tag, attrs = {}, text = "") {
   return node;
 }
 
-const SCHEMA_VERSION = "0.18.7";
+const SCHEMA_VERSION = "0.18.8";
 
 // The settings page's folded and opened sections and groups (by section id,
 // or "section/group title"), kept across visits.

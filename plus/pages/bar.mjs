@@ -813,8 +813,59 @@ function timers(box) {
   draw();
 }
 
-// Extensions: Firefox's extensions panel, as a tray.
+// Extensions: those pinned to the toolbar, each a button of its own (its
+// popup drops from the bar), then Firefox's extensions panel, as a tray.
 function tray(box) {
+  const C = window.CustomizableUI, pins = mod("tray-pins");
+  const pin = id => {
+    const w = C.getWidget(id)?.forWindow(window), real = w?.node?.querySelector(".unified-extensions-item-action-button") ?? w?.node;
+    if (!real) return null;
+    const b = node("button", { type: "button", class: "zb-pin", title: real.getAttribute("label") || real.getAttribute("tooltiptext") || "" });
+    const img = node("span", { class: "zb-pin-icon", "aria-hidden": "true" }), shown = real.querySelector(".toolbarbutton-icon");
+    if (shown) img.style.backgroundImage = getComputedStyle(shown).listStyleImage;
+    b.append(img);
+    b.addEventListener("click", () => {
+      Popup.close();
+      // (Firefox drops an extension's popup from its toolbar button,
+      // wherever that is: moved under this one once it shows.)
+      const edge = b.closest(".zenith-bar")?.getAttribute("edge") ?? "top";
+      const moved = e => {
+        if (e.target.localName !== "panel") return;
+        document.removeEventListener("popupshown", moved, true);
+        try {
+          e.target.moveToAnchor(b, { top: "after_start", bottom: "before_start", left: "end_before", right: "start_before" }[edge]);
+        } catch {}
+      };
+      document.addEventListener("popupshown", moved, true);
+      setTimeout(() => document.removeEventListener("popupshown", moved, true), 3000);
+      try {
+        const { ExtensionParent } = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+        const { ExtensionCommon } = ChromeUtils.importESModule("resource://gre/modules/ExtensionCommon.sys.mjs");
+        const policy = WebExtensionPolicy.getActiveExtensions().find(p => `${ExtensionCommon.makeWidgetId(p.id)}-browser-action` === id);
+        ExtensionParent.apiManager.global.browserActionFor(policy?.extension)?.triggerAction(window);
+      } catch (err) {
+        console.error("[Zenith] bar: a pinned extension", err);
+      }
+    });
+    return b;
+  };
+  const draw = () => {
+    const ids = [];
+    for (const area of C?.areas ?? []) {
+      if (C.getAreaType(area) !== C.TYPE_TOOLBAR) continue;
+      for (const id of C.getWidgetIdsInArea(area)) if (id.endsWith("-browser-action")) ids.push(id);
+    }
+    pins.replaceChildren(...ids.map(pin).filter(Boolean));
+    pins.hidden = !pins.childElementCount;
+  };
+  const listener = { onWidgetAdded: draw, onWidgetRemoved: draw, onWidgetMoved: draw, onWidgetAfterDOMChange: draw, onWidgetDestroyed: draw };
+  C?.addListener(listener);
+  Undo.add(() => C?.removeListener(listener));
+  draw();
+  // (An extension's icon comes a moment after its button.)
+  const later = setTimeout(draw, 1500);
+  Undo.add(() => clearTimeout(later));
+  box.append(pins);
   const m = mod("tray", "button");
   m.id = "zenith-bar-tray";
   m.title = "Extensions";
@@ -1226,6 +1277,7 @@ const Bar = {
       set("--zb-bar-radius", `${my("corners")}px`);
       set("--zb-alpha", `${my("opacity")}%`);
       bar.toggleAttribute("solid", my("opacity") === "100");
+      bar.toggleAttribute("bare", my("opacity") === "0");
       set("--zb-radius", `${my("module-corners")}px`);
       set("--zb-gap", `${my("spacing")}px`);
     }
@@ -1241,7 +1293,7 @@ const Bar = {
     }
     document.documentElement.setAttribute("zenith-bar-spaced", room.filter(b => parseInt(mine(b.getAttribute("edge"), "margin"), 10) > 0).map(b => b.getAttribute("edge")).join(" "));
     // A floating bar's gap and corners are the page's too (it floats with it).
-    const float = room.find(b => ["floating", "bare"].includes(b.getAttribute("look"))), rs = document.documentElement.style;
+    const float = room.find(b => b.getAttribute("look") === "floating" || (b.getAttribute("look") === "islands" && b.hasAttribute("bare"))), rs = document.documentElement.style;
     if (float) {
       rs.setProperty("--zb-float-gap", `${Math.max(4, parseInt(mine(float.getAttribute("edge"), "margin"), 10))}px`);
       rs.setProperty("--zb-float-radius", `${mine(float.getAttribute("edge"), "corners")}px`);

@@ -1,9 +1,9 @@
 /* --- Glass light: liquid glass lights up under the pointer -----------------
    With Glass edge on Liquid, a tab, an essential, the media card, the Peek
-   prompt, a notice, a bar module or a popup row answers the pointer as a
-   thick lens would: a faint sheen leaning toward it and a brighter top
-   edge while you hover, stronger (and a small control swelling a touch)
-   while you press; it rises quickly and fades after you leave or let go. Zenith Core draws it from --zth-press (0 to 1); this
+   prompt, a notice, a bar module or a popup row lights up softly from where
+   you press it (Apple's Liquid Glass); nothing on hover, so moving across
+   a row of buttons changes nothing. It rises quickly and fades after you
+   let go. Zenith Core draws it from --zth-press (0 to 1); this
    sets it each frame, because a mod stylesheet can't register the property
    that a CSS animation of it would need. */
 const GlassLight = {
@@ -17,7 +17,7 @@ const GlassLight = {
              [".zenith-bar .zb-task", null], [".zenith-bar .zb-mod", null], [".zs-pop :is(button, [role='option'], li)", null],
              [".urlbarView-row", null], ["menupopup menuitem", null], ["#zenith-routing-box button", null],
              ["#zenith-rice .zr-panel", null], [".zs-pop", null], [".zenith-bar", null], ["#zenith-routing-box", null]],
-  HOVER: 0.45, // hover strength; a press is 1
+  HOVER: 0, // hover strength (none, as Apple's); a press is 1
   RISE: 90,    // ms from nothing to full
   FADE: 320,   // ms from full to nothing
   HOLD: 140,   // ms a press stays full at least, for a quick click

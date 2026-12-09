@@ -1,6 +1,6 @@
 # Zenith Edges
 
-Version 0.18.7
+Version 0.18.8
 
 Hairline status edges, so nothing sits on screen while you read.
 

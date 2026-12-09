@@ -236,6 +236,46 @@
   --zen-element-separation: var(--zth-split-gap) !important;
 }
 
+/* The handle between two tiles (Zen's), as easy to take as Hyprland's
+   resize_on_border: 4px into each tile beside the gap, and a bar showing
+   where it is while you hover or drag it (Plus snaps it to thirds and
+   halves and shows the two sizes). */
+#tabbrowser-tabpanels .zen-split-view-splitter {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+
+  &[orient="horizontal"]::before {
+    inset: -4px 0;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    width: 4px;
+    height: 40px;
+    border-radius: var(--zth-pill-radius);
+    background: var(--zth-accent, AccentColor);
+    opacity: 0;
+    transition: opacity calc(0.15s * var(--zth-speed, 1)) var(--zth-ease, ease);
+    pointer-events: none;
+  }
+
+  &[orient="horizontal"]::after {
+    width: 40px;
+    height: 4px;
+  }
+
+  &:hover::after,
+  &[zenith-dragging]::after {
+    opacity: 1;
+  }
+}
+
 /* Belt and braces: a resize handle can never cover a pane. */
 #tabbrowser-tabpanels .zen-split-view-splitter[orient="vertical"] {
   max-width: 48px !important;
@@ -335,6 +375,8 @@
   & #zen-toast-container {
     --zen-toast-spacing: 12px;
     top: calc(12px + var(--zth-bar-top-room, 0px)) !important;
+    right: calc(12px + var(--zth-bar-right-room, 0px)) !important;
+    left: auto !important;
     flex-direction: column !important;
     align-items: flex-end !important;
     gap: 8px;
@@ -342,6 +384,7 @@
 
   & #zen-toast-container > .zen-toast {
     --zen-toast-max-height: none;
+    translate: none !important;
     /* (Zen lays each toast over the last; here they stack.) */
     position: relative !important;
     box-sizing: border-box;

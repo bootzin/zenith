@@ -92,7 +92,7 @@ const ZenithKeys = {
   // own and the Shell's is on: Zen's moves to a free key (about:keyboard
   // changes it back, and lists both under Conflicts if it does).
   MOVES: [
-    ["zen-new-little-window", "focus-right", "Alt+KeyL", { modifiers: "alt,shift", key: " " }, "Little Zen", "Alt+Shift+Space"],
+    ["zen-new-little-window", "focus-right", "Alt+KeyL", { modifiers: "alt,shift", key: "N" }, "Little Zen", "Alt+Shift+N"],
     ["zen-library-toggle", "move-right", "Alt+Shift+KeyL", { modifiers: "alt,shift", key: "O" }, "Zen's Library", "Alt+Shift+O"],
   ],
 
@@ -107,6 +107,15 @@ const ZenithKeys = {
       P.setStringPref(DONE, [...done].join(","));
       this.CK.changeKey(id, to);
       console.info(`[Zenith] ${name}'s key is now ${pretty} (${ShellKeys.pretty(combo)} is the Shell's)`);
+    }
+    // (0.18.7 moved Little Zen to Alt+Shift+Space, which Windows keeps for
+    // the window menu: now Alt+Shift+N, if it's still there.)
+    const little = document.getElementById("zen-new-little-window");
+    if (little && !done.has("little-188") && little.getAttribute("key") === " " && /alt/.test(little.getAttribute("modifiers") ?? "") && /shift/.test(little.getAttribute("modifiers") ?? "")) {
+      done.add("little-188");
+      P.setStringPref(DONE, [...done].join(","));
+      this.CK.changeKey("zen-new-little-window", { modifiers: "alt,shift", key: "N" });
+      console.info("[Zenith] Little Zen's key is now Alt+Shift+N");
     }
   },
 

@@ -63,6 +63,7 @@ start("ready ahead", () => {
 });
 start("shell spaces", () => ShellSpaces.init());
 start("shell mouse", () => ShellMouse.init());
+start("split handles", () => SplitFeel.init());
 start("link clicks", () => LinkClicks.init());
 start("palettes", () => Palettes.init(), true);
 start("site appearance", () => SiteAppearance.init(), true);

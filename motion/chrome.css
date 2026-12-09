@@ -163,10 +163,11 @@
 }
 
 /* --- Tab switch: instant (default) or a crossfade ------------------------
-   The page fades in from the background with a slight zoom. */
+   The page fades in from the background with a slight zoom. Not a tile
+   already on screen (a split's) or the scroller's columns, which slide. */
 
 :root:not(:has(#theme-Zenith-Motion[zenith-motion-preset="off"])):has(#theme-Zenith-Motion[zenith-motion-tab-switch="fade"])
-  #tabbrowser-tabpanels > .browserSidebarContainer.deck-selected:not(.zen-glance-overlay, .zen-glance-background, [zen-split="true"]) {
+  #tabbrowser-tabpanels:not([zenith-strip]) > .browserSidebarContainer.deck-selected:not(.zen-glance-overlay, .zen-glance-background, [zen-split="true"]) {
   animation: zth-tab-in calc(var(--zth-dur) * 1.5) var(--zth-ease);
 }
 

@@ -23,10 +23,10 @@ const TileRestore = {
     };
     // (Before SessionStore takes the closed tab's data.)
     window.addEventListener("TabClose", closing, true);
-    gBrowser.tabContainer.addEventListener("SSTabRestored", restored);
+    gBrowser.tabContainer.addEventListener("SSTabRestoring", restored);
     onUnload(() => {
       window.removeEventListener("TabClose", closing, true);
-      gBrowser.tabContainer.removeEventListener("SSTabRestored", restored);
+      gBrowser.tabContainer.removeEventListener("SSTabRestoring", restored);
     });
   },
 

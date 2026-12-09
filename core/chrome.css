@@ -59,13 +59,12 @@
      the glass's thickness as a darker line at the bottom, a thin rim all
      round, a glow inside the top and light gathered at the bottom. */
   --zth-rim-liquid:
-    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.42)),
-    inset 1px 0 0 light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.16)),
-    inset -1px 0 0 light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.08)),
-    inset 0 -1px 0 light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)),
-    inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.09)),
-    inset 0 18px 26px -20px light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.26)),
-    inset 0 -14px 22px -20px light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.1));
+    inset 0 0 0 0.5px light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.12)),
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.2)),
+    inset 1px 0 0 light-dark(rgb(255 255 255 / 0.25), rgb(255 255 255 / 0.08)),
+    inset 0 -1px 0 light-dark(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.07)),
+    inset -1px 0 0 light-dark(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.04)),
+    inset 0 0 8px light-dark(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05));
 
   --zth-radius: var(--zth-corner-soft);
   --zth-tab-radius: calc(6px * var(--zth-sq));
@@ -230,11 +229,12 @@
   --zth-glass-sat: 1.6;
 }
 
-/* Glass edge. Shine: a fine highlight along the top. Liquid (inspired by
-   Zia's glass edge): the rim catches the light, bright at the top left and
-   faint at the bottom right, with a soft glow inside the top; Zenith Plus
-   also lights a surface up where you press it. The rim is part of each
-   glass surface's shadow (--zth-glass-shine), so every one gets it. */
+/* Glass edge. Shine: a fine highlight along the top. Liquid (Apple's
+   Liquid Glass): clear in the middle, the light gathered at the rim, bright
+   along the top and a fainter reflection along the bottom, and what's
+   behind more vivid; Zenith Plus lights a control softly where you press
+   it. The rim is part of each glass surface's shadow (--zth-glass-shine),
+   so every one gets it. */
 :root:has(#theme-Zenith-Core[zenith-core-glass-edge="shine"]) {
   --zth-glass-shine: var(--zth-rim-shine);
 }
@@ -242,33 +242,22 @@
 :root:has(#theme-Zenith-Core[zenith-core-glass-edge="liquid"]) {
   --zth-glass-shine: var(--zth-rim-liquid);
   /* (Liquid glass: what's behind a little more vivid.) */
-  --zth-glass-filter: blur(var(--zth-glass-blur)) saturate(calc(var(--zth-glass-sat) * 1.35));
-  --zth-panel-filter: blur(calc(var(--zth-glass-blur) * 2)) saturate(calc(var(--zth-glass-sat) * 1.35)) brightness(var(--zth-backdrop-dim));
+  --zth-glass-filter: blur(var(--zth-glass-blur)) saturate(calc(var(--zth-glass-sat) * 1.6)) brightness(1.03);
+  --zth-panel-filter: blur(calc(var(--zth-glass-blur) * 2)) saturate(calc(var(--zth-glass-sat) * 1.6)) brightness(var(--zth-backdrop-dim));
 
 
-  /* Under the pointer the glass responds as a thick, clear lens would, not
-     as a lamp: a broad, faint sheen leaning toward the pointer (no bright
-     core), the top edge thickening with light (the glass's depth), and a
-     small control swelling a touch as you press it, then settling. Gentle
-     on hover, full while pressed. Zenith Plus marks the surface, follows
-     the pointer and eases the level (--zth-press, 0 to 1; mod stylesheets
-     can't animate it themselves). It draws over whatever image the surface
+  /* A press lights the control from within, brightest where it's pressed,
+     and fades after you let go (Zenith Plus sets --zth-press, 0 to 1, and
+     where: mod stylesheets can't animate it themselves). Nothing on hover,
+     and nothing changes size. It draws over whatever image the surface
      already has (--zth-under-light: a container tab's tint), and the two
      IDs outrank the rules that set those images. */
   & [zenith-press]:not(#zth-a, #zth-b) {
     background-image:
-      radial-gradient(140% 120% at var(--zth-press-x, 50%) var(--zth-press-y, 50%),
-        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.2)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.09))) 0%,
-        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.07)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.03))) 45%,
-        transparent 75%),
-      linear-gradient(to bottom,
-        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.22)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.1))) 0,
-        transparent 38%),
+      radial-gradient(farthest-corner at var(--zth-press-x, 50%) var(--zth-press-y, 50%),
+        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.16)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.08))),
+        light-dark(rgb(255 255 255 / calc(var(--zth-press, 0) * 0.05)), rgb(255 255 255 / calc(var(--zth-press, 0) * 0.025)))),
       var(--zth-under-light, none) !important;
-  }
-
-  & :is(.zenith-bar .zb-mod, .zenith-bar .zb-task, .zs-pop button, #zenith-rice button, #zenith-routing-box button)[zenith-press]:not(#zth-a, #zth-b) {
-    transform: scale(calc(1 + var(--zth-press, 0) * 0.035));
   }
 }
 

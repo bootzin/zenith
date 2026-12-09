@@ -3,8 +3,10 @@
 // box finds a shortcut by its keys as well as by its name ("alt+l",
 // "ctrl shift t", "alt y": every key typed is in it), and a Conflicts
 // button shows only the shortcuts that share their keys with another, each
-// marked with what it shares them with. Firefox's own search (by name)
-// runs first; this adds the shortcuts whose keys match.
+// marked with what it shares them with and which of them runs (the window
+// says: the Shell's keys come first, then Firefox's in its own order).
+// Firefox's own search (by name) runs first; this adds the shortcuts whose
+// keys match.
 
 const ALIASES = { control: "ctrl", accel: "ctrl", cmd: "meta", command: "meta", win: "meta", windows: "meta", super: "meta",
                   option: "alt", opt: "alt", esc: "escape", return: "enter", del: "delete", spacebar: "space", " ": "space" };
@@ -59,10 +61,14 @@ export class ZenithKeyboardChild extends JSWindowActorChild {
     style.textContent = `
       #zenith-conflicts { margin-inline-start: 8px; padding: 4px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
         background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
-      #zenith-conflicts[aria-pressed="true"] { background: color-mix(in srgb, AccentColor 30%, transparent); border-color: AccentColor; }
+      #zenith-conflicts:not([data-count="0"]) { border-color: light-dark(#b3261e, #ffb4ab); color: light-dark(#b3261e, #ffb4ab); }
+      #zenith-conflicts[aria-pressed="true"] { background: light-dark(#b3261e, #ffb4ab); color: light-dark(white, #410e0b); }
       #zenith-conflicts[data-count="0"] { opacity: 0.6; }
+      .key.zenith-clash { background: color-mix(in srgb, light-dark(#b3261e, #ffb4ab) 9%, transparent); border-radius: 6px; }
       .zenith-conflict { display: block; margin-top: 2px; font-size: 0.85em; color: light-dark(#b3261e, #ffb4ab); }
-      .key.zenith-clash .currentShortcut { outline: 2px solid light-dark(#b3261e, #ffb4ab); outline-offset: 1px; border-radius: 4px; }`;
+      .zenith-conflict b { font-weight: 600; }
+      .key.zenith-clash .currentShortcut { outline: 2px solid light-dark(#b3261e, #ffb4ab); outline-offset: 1px; border-radius: 4px; }
+      .key.zenith-loses .currentShortcut { text-decoration: line-through; }`;
     doc.head.append(style);
     (search.parentNode ?? doc.body).insertBefore(button, search.nextSibling);
     search.setAttribute("placeholder", "Search by name or keys (alt+l, ctrl shift t)");
@@ -75,24 +81,30 @@ export class ZenithKeyboardChild extends JSWindowActorChild {
         if (!k) continue;
         (by.get(k) ?? by.set(k, []).get(k)).push(row);
       }
-      const out = new Map();
+      const out = new Map(), groups = [];
       for (const rows of by.values()) {
         if (rows.length < 2) continue;
+        const group = [];
         for (const r of rows) {
           const others = rows.filter(x => x !== r && !same(x.dataset.id ?? "", r.dataset.id ?? ""));
-          if (others.length) out.set(r, others.map(x => x.dataset.label));
+          if (!others.length) continue;
+          out.set(r, others);
+          group.push(r);
         }
+        if (group.length > 1) groups.push(group);
       }
-      return out;
+      return { out, groups };
     };
-    let clash = new Map();
-    const mark = () => {
-      clash = clashes();
+    let clash = new Map(), wins = new Map(), asked = "";
+    // Each row's note: what it shares its keys with, and which one runs.
+    const notes = () => {
       for (const row of table.querySelectorAll(".key")) {
-        const with_ = clash.get(row);
-        row.classList.toggle("zenith-clash", !!with_);
+        const others = clash.get(row);
+        row.classList.toggle("zenith-clash", !!others);
         let note = row.querySelector(".zenith-conflict");
-        if (!with_) {
+        const winner = others && wins.get(row);
+        row.classList.toggle("zenith-loses", !!winner && winner !== row);
+        if (!others) {
           note?.remove();
           continue;
         }
@@ -101,11 +113,31 @@ export class ZenithKeyboardChild extends JSWindowActorChild {
           note.className = "zenith-conflict";
           (row.querySelector(".key-label-container") ?? row.querySelector(".key-content") ?? row).append(note);
         }
-        note.textContent = `Same keys as ${with_.join(", ")}`;
+        note.textContent = `Same keys as ${others.map(x => x.dataset.label).join(", ")}`;
+        if (winner) {
+          const b = doc.createElement("b");
+          b.textContent = winner === row ? " · this one runs" : ` · ${winner.dataset.label} runs instead`;
+          note.append(b);
+        }
       }
-      const n = new Set([...clash.keys()].map(r => keysOf(shortcut(r)).sort().join("+"))).size;
+    };
+    const mark = () => {
+      const found = clashes();
+      clash = found.out;
+      notes();
+      // (Which of each group runs: the window knows.)
+      const ids = found.groups.map(g => g.map(r => r.dataset.id ?? ""));
+      const key = JSON.stringify(ids);
+      if (key !== asked) {
+        asked = key;
+        this.sendQuery("winners", ids).then(w => {
+          wins = new Map(found.groups.flatMap((g, i) => g.map(r => [r, g.find(x => x.dataset.id === w?.[i]) ?? null])));
+          notes();
+        }).catch(() => {});
+      }
+      const n = found.groups.length;
       button.dataset.count = String(n);
-      button.textContent = n ? `Conflicts (${n})` : "No conflicts";
+      button.textContent = !n ? "No conflicts" : only ? `Showing ${n} conflict${n === 1 ? "" : "s"} · Show all` : `Show conflicts (${n})`;
     };
 
     // The page's search (by name) has run: rows whose keys match are shown
@@ -132,6 +164,7 @@ export class ZenithKeyboardChild extends JSWindowActorChild {
     button.addEventListener("click", () => {
       only = !only;
       button.setAttribute("aria-pressed", String(only));
+      mark();
       filter();
     });
     // A shortcut changed, cleared or reset: the conflicts again.
@@ -176,4 +209,20 @@ export class ZenithKeyboardChild extends JSWindowActorChild {
   }
 }
 
-export class ZenithKeyboardParent extends JSWindowActorParent {}
+// Which shortcut of each group runs: the Shell's (it hears keys before
+// Firefox does, while Zenith Shell's keys are on), else the first of
+// Firefox's that's on, in the order Firefox walks them (the window's).
+export class ZenithKeyboardParent extends JSWindowActorParent {
+  receiveMessage(msg) {
+    if (msg.name !== "winners") return null;
+    const win = this.browsingContext?.topChromeWindow ?? Services.wm.getMostRecentWindow("navigator:browser");
+    const doc = win?.document, shell = Services.prefs.getBoolPref("zenith.shell.keys", true);
+    return (msg.data ?? []).map(ids => {
+      const own = shell && ids.find(id => id.startsWith("zenith-shell-key-"));
+      if (own) return own;
+      const keys = ids.map(id => [id, doc?.getElementById(id)]).filter(([, k]) => k && k.getAttribute("disabled") !== "true");
+      keys.sort(([, a], [, b]) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+      return keys[0]?.[0] ?? null;
+    });
+  }
+}

@@ -2,7 +2,7 @@
 // @name           Zenith Plus
 // @description    Zenith Plus: real load and download progress, the sidebar minimap, zoom pills, page colours, the matching sidebar colour and more.
 // @include        main
-// @version        0.18.7
+// @version        0.18.8
 // ==/UserScript==
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -21,7 +21,7 @@
 // Settings live in Settings > Zen Mods > Zenith Plus. Zenith's six CSS mods
 // work without any of this. Peek has its own script, zenith-peek.uc.mjs.
 
-const ZENITH_VERSION = "0.18.7"; // (tools/bump_version.py keeps it)
+const ZENITH_VERSION = "0.18.8"; // (tools/bump_version.py keeps it)
 window.ZenithVersion = ZENITH_VERSION; // about:zenith-fetch, the rice file
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const root = document.documentElement;
@@ -748,10 +748,10 @@ const MotionBridge = {
 
 /* --- Glass light: liquid glass lights up under the pointer -----------------
    With Glass edge on Liquid, a tab, an essential, the media card, the Peek
-   prompt, a notice, a bar module or a popup row answers the pointer as a
-   thick lens would: a faint sheen leaning toward it and a brighter top
-   edge while you hover, stronger (and a small control swelling a touch)
-   while you press; it rises quickly and fades after you leave or let go. Zenith Core draws it from --zth-press (0 to 1); this
+   prompt, a notice, a bar module or a popup row lights up softly from where
+   you press it (Apple's Liquid Glass); nothing on hover, so moving across
+   a row of buttons changes nothing. It rises quickly and fades after you
+   let go. Zenith Core draws it from --zth-press (0 to 1); this
    sets it each frame, because a mod stylesheet can't register the property
    that a CSS animation of it would need. */
 const GlassLight = {
@@ -765,7 +765,7 @@ const GlassLight = {
              [".zenith-bar .zb-task", null], [".zenith-bar .zb-mod", null], [".zs-pop :is(button, [role='option'], li)", null],
              [".urlbarView-row", null], ["menupopup menuitem", null], ["#zenith-routing-box button", null],
              ["#zenith-rice .zr-panel", null], [".zs-pop", null], [".zenith-bar", null], ["#zenith-routing-box", null]],
-  HOVER: 0.45, // hover strength; a press is 1
+  HOVER: 0, // hover strength (none, as Apple's); a press is 1
   RISE: 90,    // ms from nothing to full
   FADE: 320,   // ms from full to nothing
   HOLD: 140,   // ms a press stays full at least, for a quick click
@@ -2162,7 +2162,7 @@ const MoreMenus = {
   PLACES: "zenith.internal.menu-items", // { item id: "shown" | "more" | "off" }
   MENUS: {
     contentAreaContextMenu: [
-      "context-openlinkincurrent", "context-openlinkprivate", "context-openlinksmartwindow", "context-previewlink",
+      "context-openlinkincurrent", "context-openlinksmartwindow", "context-previewlink",
       "context-bookmarklink", "context-savelink", "context-stripOnShareLink", "context-sendlinktodevice",
       "context-media-playbackrate", "context-media-loop", "context-media-hidecontrols", "context-media-showcontrols",
       "context-viewvideo", "context-copyvideourl", "context-copyaudiourl", "context-video-saveimage",
@@ -2183,6 +2183,11 @@ const MoreMenus = {
     ],
   },
 
+  // Off unless you put them back: AI entries (Zenith has its own), and
+  // ones that are almost never used from a menu.
+  OFF: new Set(["context-openlinksmartwindow", "context-ask-chat", "context-create-aitab", "context_askChat", "context_askChatSummarize",
+                "context_createAITab", "context-media-eme-learnmore", "context-inspect-a11y", "context-setDesktopBackground"]),
+
   places() {
     try {
       return JSON.parse(Services.prefs.getStringPref(this.PLACES, "") || "{}");
@@ -2191,9 +2196,13 @@ const MoreMenus = {
     }
   },
 
-  // Where an item goes: yours, else More for the rare ones (with More on).
+  // Where an item goes: yours, else (with More on) off for the few above,
+  // More for the rare ones, shown for the rest.
   place(id, rare) {
-    return this.places()[id] ?? (rare && Services.prefs.getBoolPref(this.PREF, true) ? "more" : "shown");
+    const yours = this.places()[id];
+    if (yours) return yours;
+    if (!Services.prefs.getBoolPref(this.PREF, true)) return "shown";
+    return this.OFF.has(id) ? "off" : rare ? "more" : "shown";
   },
 
   // The rice picker's list: a menu's items, wherever they are now.
@@ -2475,7 +2484,7 @@ const ZenithKeys = {
   // own and the Shell's is on: Zen's moves to a free key (about:keyboard
   // changes it back, and lists both under Conflicts if it does).
   MOVES: [
-    ["zen-new-little-window", "focus-right", "Alt+KeyL", { modifiers: "alt,shift", key: " " }, "Little Zen", "Alt+Shift+Space"],
+    ["zen-new-little-window", "focus-right", "Alt+KeyL", { modifiers: "alt,shift", key: "N" }, "Little Zen", "Alt+Shift+N"],
     ["zen-library-toggle", "move-right", "Alt+Shift+KeyL", { modifiers: "alt,shift", key: "O" }, "Zen's Library", "Alt+Shift+O"],
   ],
 
@@ -2490,6 +2499,15 @@ const ZenithKeys = {
       P.setStringPref(DONE, [...done].join(","));
       this.CK.changeKey(id, to);
       console.info(`[Zenith] ${name}'s key is now ${pretty} (${ShellKeys.pretty(combo)} is the Shell's)`);
+    }
+    // (0.18.7 moved Little Zen to Alt+Shift+Space, which Windows keeps for
+    // the window menu: now Alt+Shift+N, if it's still there.)
+    const little = document.getElementById("zen-new-little-window");
+    if (little && !done.has("little-188") && little.getAttribute("key") === " " && /alt/.test(little.getAttribute("modifiers") ?? "") && /shift/.test(little.getAttribute("modifiers") ?? "")) {
+      done.add("little-188");
+      P.setStringPref(DONE, [...done].join(","));
+      this.CK.changeKey("zen-new-little-window", { modifiers: "alt,shift", key: "N" });
+      console.info("[Zenith] Little Zen's key is now Alt+Shift+N");
     }
   },
 
@@ -6151,10 +6169,10 @@ const TileRestore = {
     };
     // (Before SessionStore takes the closed tab's data.)
     window.addEventListener("TabClose", closing, true);
-    gBrowser.tabContainer.addEventListener("SSTabRestored", restored);
+    gBrowser.tabContainer.addEventListener("SSTabRestoring", restored);
     onUnload(() => {
       window.removeEventListener("TabClose", closing, true);
-      gBrowser.tabContainer.removeEventListener("SSTabRestored", restored);
+      gBrowser.tabContainer.removeEventListener("SSTabRestoring", restored);
     });
   },
 
@@ -6204,7 +6222,11 @@ const Layouts = {
   places: new WeakMap(),
   seen: new WeakMap(), // a tile → when you were last on it (a column comes back to that tile)
   clock: 0,
-  back: null, // niri's activate_prev_column_on_removal: { tab, from, view }
+  // The tabs you opened, each with the one you opened it from and the view
+  // then: closing it goes back there (Firefox's owner, niri's
+  // activate_prev_column_on_removal), one after another.
+  chain: [],
+  restoring: new WeakSet(), // tabs coming back (Ctrl+Shift+T): left where SessionStore puts them
   burst: null, // the last tab opened while you stayed on a column: { from, tab }
   slept: new WeakSet(), // columns you put to sleep in view: a card until you go to them
   cards: new Map(), // a sleeping column in view → its card
@@ -6231,9 +6253,11 @@ const Layouts = {
       console.error("[Zenith] scroller: the columns' sheet", e);
     }
     this.here = W?.activeWorkspace;
+    this.laid = this.of(); // (the layout this window is laid out in: the prefs' observer compares)
     const spaceChanged = () => {
       const was = this.here && this.of(this.here);
       this.here = W?.activeWorkspace;
+      this.laid = this.of();
       if (was === "monocle" && this.of() !== "monocle") SplitSolo.off();
       if (this.of() === "monocle") setTimeout(() => this.solo(), 0);
       if (this.of() === "scroller") this.absorb();
@@ -6246,7 +6270,9 @@ const Layouts = {
       this.seen.set(tab, ++this.clock);
       this.slept.delete(tab);
       if (!this.selecting) {
-        if (this.back?.tab !== tab) this.back = null;
+        // (Going to a tab you opened keeps the way back from it; going
+        // anywhere else forgets the rest, as Firefox does with its owner.)
+        this.chain.length = this.chain.findLastIndex(c => c.tab === tab) + 1;
         if (this.burst?.from !== tab) this.burst = null;
       }
       if (this.of() === "monocle") this.solo();
@@ -6260,24 +6286,31 @@ const Layouts = {
       const tab = e.target, from = gBrowser.selectedTab;
       if (this.of() === "scroller" && from !== tab && this.members().includes(from) && this.member(tab)) {
         const b = this.burst, after = b?.from === from && b.tab.isConnected && !b.tab.closing && this.member(b.tab) ? b.tab : this.last(from);
-        if (after && after !== tab) {
+        // (Once Firefox is done opening it: a tab coming back, Ctrl+Shift+T,
+        // stays where it was.)
+        Promise.resolve().then(() => {
+          if (this.restoring.has(tab) || !tab.isConnected || !after || after === tab || !this.member(tab)) return this.paintSoon();
           try {
             gBrowser.moveTabAfter(tab, after);
           } catch (err) {
             console.error("[Zenith] scroller: a new column", err);
           }
-        }
+          this.paintSoon();
+        });
         this.burst = { from, tab };
-        this.back = { tab, from, view: this.views.get(this.space()) };
+        this.chain.push({ tab, from, view: this.views.get(this.space()) });
       }
       this.paintSoon();
     };
     // Closing the tab you're on: the next is niri's (Layouts.successor).
     const closed = e => {
       const tab = e.target;
-      if (tab !== gBrowser.selectedTab || this.of() !== "scroller" || !this.members().includes(tab)) return this.paintSoon();
-      const next = this.successor(tab), back = this.back?.tab === tab ? this.back : null;
-      this.back = null;
+      if (tab !== gBrowser.selectedTab || this.of() !== "scroller" || !this.members().includes(tab)) {
+        this.chain = this.chain.filter(c => c.tab !== tab);
+        return this.paintSoon();
+      }
+      const next = this.successor(tab), back = this.chain.findLast(c => c.tab === tab);
+      this.chain = this.chain.filter(c => c.tab !== tab);
       if (back?.view != null && next === back.from) this.views.set(this.space(), back.view);
       if (next) {
         this.selecting = true;
@@ -6293,6 +6326,8 @@ const Layouts = {
     const C = gBrowser.tabContainer;
     C.addEventListener("TabSelect", select);
     C.addEventListener("TabOpen", opened);
+    const restoring = e => this.restoring.add(e.target);
+    C.addEventListener("SSTabRestoring", restoring);
     window.addEventListener("TabClose", closed, true); // (before Firefox picks a tab)
     const EVENTS = ["TabMove", "TabPinned", "TabUnpinned", "TabGrouped", "TabUngrouped", "TabHide", "TabShow", "TabBrowserDiscarded",
                     "TabBrowserInserted", "SSTabRestored", "TabAttrModified"];
@@ -6329,7 +6364,7 @@ const Layouts = {
     }
     // A click in a column's page: that column is the one you're on.
     const press = e => {
-      const box = e.target?.closest?.(".browserSidebarContainer[zenith-col]");
+      const box = inWindow(e)?.closest?.(".browserSidebarContainer[zenith-col]");
       const tab = box && gBrowser.getTabForBrowser(box.querySelector("browser"));
       if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
     };
@@ -6338,8 +6373,18 @@ const Layouts = {
     const resized = new ResizeObserver(repaint);
     resized.observe(gBrowser.tabpanels);
     const prefs = () => {
-      const data = Tiler.data();
-      if (data && this.of() === "master") this.master(data);
+      if (!this.switching) {
+        const now = this.of();
+        try {
+          if (this.laid && this.laid !== now) {
+            this.leave(this.laid);
+            this.enter(now);
+          } else if (now === "master") this.enter("master");
+        } catch (e) {
+          console.error("[Zenith] layout", e);
+        }
+        this.laid = now;
+      }
       this.paintSoon();
       this.tell();
     };
@@ -6349,6 +6394,7 @@ const Layouts = {
       W?.removeChangeListeners?.(spaceChanged);
       C.removeEventListener("TabSelect", select);
       C.removeEventListener("TabOpen", opened);
+      C.removeEventListener("SSTabRestoring", restoring);
       window.removeEventListener("TabClose", closed, true);
       for (const ev of EVENTS) C.removeEventListener(ev, repaint);
       for (const ev of ["MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited", "fullscreen"]) window.removeEventListener(ev, repaint);
@@ -6470,15 +6516,21 @@ const Layouts = {
     if (!this.ALL.includes(how)) return;
     const was = this.of(space), all = this.spaces();
     if (space) all[space] = how;
-    Services.prefs.setStringPref(this.SPACES, JSON.stringify(all));
-    Services.prefs.setStringPref(this.LAST, how);
-    if (was !== how) {
-      try {
+    // (The prefs' observers lay a space out too: not while this does, or
+    // Master's shape is taken for the one to come back to.)
+    this.switching = true;
+    try {
+      Services.prefs.setStringPref(this.SPACES, JSON.stringify(all));
+      Services.prefs.setStringPref(this.LAST, how);
+      if (was !== how) {
         this.leave(was);
         this.enter(how);
-      } catch (e) {
-        console.error("[Zenith] layout", e);
       }
+    } catch (e) {
+      console.error("[Zenith] layout", e);
+    } finally {
+      this.switching = false;
+      this.laid = this.of();
     }
     this.paintSoon();
     this.guardSoon();
@@ -6852,7 +6904,8 @@ const Layouts = {
     const col = cols[ci], k = col.indexOf(tab);
     const stacked = [...col.slice(k + 1), ...col.slice(0, k).reverse()].find(ok);
     if (stacked) return stacked;
-    if (this.back?.tab === tab && ok(this.back.from) && this.members().includes(this.back.from)) return this.back.from;
+    const link = this.chain.findLast(c => c.tab === tab);
+    if (link && ok(link.from) && this.members().includes(link.from)) return link.from;
     for (let d = 1; d < cols.length; d++) {
       for (const j of [ci + d, ci - d]) {
         const t = this.tileOf((cols[j] ?? []).filter(ok));
@@ -7152,7 +7205,7 @@ const Layouts = {
       this.alone(tab);
       const after = this.last(anchor);
       if (after !== tab) gBrowser.moveTabAfter(tab, after);
-      this.back = { tab, from: anchor, view: this.views.get(this.space()) };
+      this.chain.push({ tab, from: anchor, view: this.views.get(this.space()) });
       this.go(tab);
       return true;
     }
@@ -7212,7 +7265,7 @@ const Layouts = {
       const k = col.indexOf(tab), j = k + (dir === "up" ? -1 : 1);
       if (j >= 0 && j < col.length) dir === "up" ? gBrowser.moveTabBefore(tab, col[j]) : gBrowser.moveTabAfter(tab, col[j]);
     }
-    this.back = null;
+    this.chain.length = 0;
     this.paintSoon();
     return true;
   },
@@ -7233,7 +7286,7 @@ const Layouts = {
       this.shift([tab], dir === "left" ? col[0] : col.at(-1), dir === "left");
       this.restack(col.filter(t => t !== tab));
     }
-    this.back = null;
+    this.chain.length = 0;
     this.paintSoon();
   },
 
@@ -7289,7 +7342,7 @@ const Layouts = {
       if (list[0] === tab) gBrowser.moveTabBefore(tab, tcol[0]);
       this.restack(list);
     }
-    this.back = null;
+    this.chain.length = 0;
     this.go(tab);
     this.paintSoon();
   },
@@ -7367,6 +7420,12 @@ const Layouts = {
 
   // Alt+M: master, the tile you're on is the master; scroller, the
   // column's next preset width (niri's switch-preset-column-width).
+  // Alt+M's widths: niri's presets, and the whole view unless Tiling and
+  // keys › Alt+M's column widths leaves it out.
+  widths() {
+    return Services.prefs.getStringPref("zenith.shell.scroller-widths", "") === "niri" ? this.WIDTHS : [...this.WIDTHS, 1];
+  },
+
   action() {
     const how = this.of(), tab = gBrowser.selectedTab;
     if (how === "master") {
@@ -7376,9 +7435,9 @@ const Layouts = {
       return this.master(data);
     }
     if (how === "scroller" && this.inStrip(tab)) {
-      const now = this.share(tab), p = this.WIDTHS.find(w => w > now + 0.01) ?? this.WIDTHS[0];
+      const all = this.widths(), now = this.share(tab), p = all.find(w => w > now + 0.01) ?? all[0];
       this.setShare(this.colOf(tab), p);
-      hint(`Column: ${{ 33: "a third", 50: "half", 67: "two thirds" }[Math.round(p * 100)]} of the view`);
+      hint(`Column: ${{ 33: "a third", 50: "half", 67: "two thirds", 100: "the whole" }[Math.round(p * 100)]} of the view`);
       return this.paintSoon();
     }
     hint(`${this.NAMES[how]}: Alt+M does nothing here (in master, the master; in the scroller, a column's width)`);
@@ -7443,8 +7502,95 @@ function sessionSaneOnce() {
   }
 }
 
+// The element in the window an event happened on, and where: a page in
+// Zen's own process (the start page) sends its events from its own
+// document, measured from its own corner.
+function inWindow(e) {
+  const t = e.target;
+  if (!t?.ownerDocument || t.ownerDocument === document) return t;
+  const top = (e.view ?? t.ownerDocument.defaultView)?.top;
+  return top?.docShell?.chromeEventHandler ?? gBrowser.browsers.find(b => !b.isRemoteBrowser && b.contentWindow === top) ?? t;
+}
+function pointIn(e) {
+  const d = e.target?.ownerDocument;
+  return !d || d === document ? [e.clientX, e.clientY] : [e.screenX - window.mozInnerScreenX, e.screenY - window.mozInnerScreenY];
+}
+
+/* Resizing a split by its handle (Zen's): it settles on a third, half or
+   two thirds as it passes one (Shift held: anywhere), and the two sizes
+   show beside the pointer while you drag. */
+const SplitFeel = {
+  SNAPS: [100 / 3, 50, 200 / 3],
+  NEAR: 2, // % of the split either side of a snap
+
+  init() {
+    const S = Tiler.S;
+    if (!S?.applyGridLayout || S.zenithApply) return;
+    const apply = (S.zenithApply = S.applyGridLayout);
+    S.applyGridLayout = function (node, ...rest) {
+      try {
+        if (SplitFeel.drag?.node === node) SplitFeel.snap();
+      } catch (e) {
+        console.error("[Zenith] split handle", e);
+      }
+      return apply.call(this, node, ...rest);
+    };
+    const move = e => {
+      if (!this.drag) return;
+      this.drag.free = e.shiftKey;
+      this.drag.at = [e.clientX, e.clientY];
+    };
+    const up = () => {
+      if (!this.drag) return;
+      this.drag.handle.removeAttribute("zenith-dragging");
+      this.drag = null;
+      this.label?.remove();
+      this.label = null;
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", up, true);
+      Tiler.save();
+    };
+    const down = e => {
+      const handle = e.target;
+      if (e.button !== 0 || !handle?.classList?.contains("zen-split-view-splitter") || !handle.parentSplitNode) return;
+      this.drag = { handle, node: handle.parentSplitNode, i: parseInt(handle.getAttribute("gridIdx"), 10), free: e.shiftKey, at: [e.clientX, e.clientY] };
+      handle.setAttribute("zenith-dragging", "true");
+      window.addEventListener("mousemove", move, true);
+      window.addEventListener("mouseup", up, true);
+    };
+    window.addEventListener("mousedown", down, true);
+    onUnload(() => {
+      up();
+      S.applyGridLayout = apply;
+      delete S.zenithApply;
+      window.removeEventListener("mousedown", down, true);
+    });
+  },
+
+  snap() {
+    const d = this.drag, kids = d.node.children, a = kids?.[d.i], b = kids?.[d.i + 1];
+    if (!a || !b) return;
+    const edge = kids.slice(0, d.i + 1).reduce((sum, k) => sum + k.sizeInParent, 0);
+    const near = d.free ? null : this.SNAPS.find(t => Math.abs(t - edge) < this.NEAR);
+    if (near != null && a.sizeInParent + near - edge > 5 && b.sizeInParent - near + edge > 5) {
+      a.sizeInParent += near - edge;
+      b.sizeInParent -= near - edge;
+    }
+    if (!this.label) {
+      this.label = el("div", { id: "zenith-split-size" });
+      (document.getElementById("zen-main-app-wrapper") ?? document.body).append(this.label);
+    }
+    // (Each tile's share of the split's room, as you see them side by side.)
+    const left = (100 * a.sizeInParent) / (a.sizeInParent + b.sizeInParent);
+    this.label.textContent = `${Math.round(left)} : ${Math.round(100 - left)}${near != null ? "  ·  snapped" : ""}`;
+    this.label.style.left = `${d.at[0] + 14}px`;
+    this.label.style.top = `${d.at[1] + 14}px`;
+  },
+};
+
 const ShellMouse = {
   init() {
+    window.ZenithMouse = this; // (tools/checks)
     const down = e => this.down(e);
     this.onMove = e => this.move(e);
     this.onUp = e => this.up(e);
@@ -7496,9 +7642,10 @@ const ShellMouse = {
 
   down(e) {
     if (!this.on || !e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || (e.button !== 0 && e.button !== 2) || !ShellKeys.free()) return;
-    const tab = this.tileAt(e.target);
+    const tab = this.tileAt(inWindow(e));
     if (!tab) return;
-    this.press = { tab, data: Tiler.data(tab), strip: Layouts.inStrip(tab), button: e.button, x: e.clientX, y: e.clientY, box: Tiler.box(tab) };
+    const [x, y] = pointIn(e);
+    this.press = { tab, data: Tiler.data(tab), strip: Layouts.inStrip(tab), button: e.button, x, y, box: Tiler.box(tab) };
     window.addEventListener("mousemove", this.onMove, true);
     window.addEventListener("mouseup", this.onUp, true);
   },
@@ -7507,11 +7654,12 @@ const ShellMouse = {
     const p = this.press;
     if (!p) return;
     if (!(e.buttons & (p.button === 2 ? 2 : 1))) return this.end();
+    const at = pointIn(e);
     if (!p.going) {
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+      if (Math.hypot(at[0] - p.x, at[1] - p.y) < 5) return;
       this.start(p);
     }
-    p.at = [e.clientX, e.clientY];
+    p.at = at;
     this.frame ??= requestAnimationFrame(() => {
       this.frame = null;
       if (this.press?.going) this.press.button === 2 ? this.resizing() : this.aiming();
@@ -7558,6 +7706,8 @@ const ShellMouse = {
       const near = Math.min(fx, 1 - fx, fy, 1 - fy);
       const side = near > 0.3 ? "swap" : near === fx ? "left" : near === 1 - fx ? "right" : near === fy ? "top" : "bottom";
       p.target = { tab: t, side };
+      this.aim.setAttribute("label", { swap: "Swap", left: "To its left", right: "To its right",
+                                       top: p.strip ? "Stack above" : "Above it", bottom: p.strip ? "Stack below" : "Below it" }[side]);
       const s = this.sheet.getBoundingClientRect();
       const r = { left: b.left - s.left, top: b.top - s.top, width: b.width, height: b.height };
       if (side === "right") r.left += r.width / 2;
@@ -7585,7 +7735,7 @@ const ShellMouse = {
       e.preventDefault();
       e.stopPropagation();
       // (Aimed again where it's let go: the last frame may be a move behind.)
-      p.at = [e.clientX, e.clientY];
+      p.at = pointIn(e);
       if (p.button === 0) this.aiming();
       if (p.button === 0 && p.target) {
         try {
@@ -8681,6 +8831,15 @@ const BarLoader = {
       const fix = x => (known.has(x) ? x : x.match(/^(.+?)\1+$/)?.[1] ?? x);
       const now = was.split("|").map(part => part.split(",").map(x => fix(x.trim())).filter(x => known.has(x) && !seen.has(x) && seen.add(x)).join(",")).join("|");
       if (now !== was) P.setStringPref(pref, now);
+    }
+    // 0.18.8's five looks: Bare is Islands with nothing behind them, Strip
+    // is Docked, Minimal is Text.
+    const LOOKS = { bare: "islands", strip: "docked", minimal: "text" };
+    for (const pref of ["zenith.bar.style", ...this.EDGES.map(e => `zenith.bar.${e}.style`)]) {
+      const was = P.getStringPref(pref, "");
+      if (!LOOKS[was]) continue;
+      P.setStringPref(pref, LOOKS[was]);
+      if (was === "bare") P.setStringPref(pref.replace(/style$/, "opacity"), "0");
     }
     // 0.17's "hides until reached" (a switch): 0.18's way it shows.
     for (const e of this.EDGES) {
@@ -11048,7 +11207,10 @@ const MediaHub = {
   // The next source after the shown one, or the one before (the wheel over
   // the bar's media module or its popup).
   cycle(by = 1) {
-    const all = this.list(), i = all.findIndex(s => s.tab === this.current?.tab);
+    // (In the order the sources came: the list's own order changes as you
+    // pick, which made up and down walk different lists.)
+    const order = [...this.sources.keys()];
+    const all = this.list().sort((a, b) => order.indexOf(a.tab) - order.indexOf(b.tab)), i = all.findIndex(s => s.tab === this.current?.tab);
     if (all.length < 2) return;
     const tab = all[(i + by + all.length) % all.length].tab;
     this.chosen = { tab, at: Date.now() };
@@ -11558,6 +11720,7 @@ start("ready ahead", () => {
 });
 start("shell spaces", () => ShellSpaces.init());
 start("shell mouse", () => ShellMouse.init());
+start("split handles", () => SplitFeel.init());
 start("link clicks", () => LinkClicks.init());
 start("palettes", () => Palettes.init(), true);
 start("site appearance", () => SiteAppearance.init(), true);

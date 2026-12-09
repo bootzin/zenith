@@ -53,6 +53,15 @@ const BarLoader = {
       const now = was.split("|").map(part => part.split(",").map(x => fix(x.trim())).filter(x => known.has(x) && !seen.has(x) && seen.add(x)).join(",")).join("|");
       if (now !== was) P.setStringPref(pref, now);
     }
+    // 0.18.8's five looks: Bare is Islands with nothing behind them, Strip
+    // is Docked, Minimal is Text.
+    const LOOKS = { bare: "islands", strip: "docked", minimal: "text" };
+    for (const pref of ["zenith.bar.style", ...this.EDGES.map(e => `zenith.bar.${e}.style`)]) {
+      const was = P.getStringPref(pref, "");
+      if (!LOOKS[was]) continue;
+      P.setStringPref(pref, LOOKS[was]);
+      if (was === "bare") P.setStringPref(pref.replace(/style$/, "opacity"), "0");
+    }
     // 0.17's "hides until reached" (a switch): 0.18's way it shows.
     for (const e of this.EDGES) {
       const old = `zenith.bar.hide-${e}`;
